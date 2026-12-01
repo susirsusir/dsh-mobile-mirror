@@ -26,6 +26,39 @@ curl -s -X POST localhost:7808/control -H 'content-type: application/json' \
   -d "{\"serial\":\"$SERIAL\",\"action\":\"arm\",\"ttlMs\":30000}"
 ```
 
+## Upgrading the bundled scrcpy server
+
+`vendor/scrcpy-server-<x.y>.jar` is a **pinned** dependency: the wire format we parse is
+version-specific, and a bump that is not verified end-to-end silently turns the video
+panel black. Treat it like a protocol change, not like a file copy.
+
+Known data point: **1.25 works; 2.4 does not** — 2.4 sends the 1-byte dummy then stalls
+before the device-name header, and its option names differ (`raw_video_stream` is unknown
+to 1.25). Do not "just bump it".
+
+Checklist:
+
+- [ ] Download the release asset from upstream, not a mirror you cannot verify:
+      `https://github.com/Genymobile/scrcpy/releases/download/v<X.Y>/scrcpy-server-v<X.Y>`
+- [ ] Record size and `md5` of the downloaded file, name it
+      `vendor/scrcpy-server-<X.Y>.jar`, and delete the old jar (do not keep two).
+- [ ] Update every place that names the version: `SCRCPY_VERSION = '<X.Y>'` in
+      `lib/video.js` (it is passed as the first argument to `com.genymobile.scrcpy.Server`,
+      a mismatch aborts `app_process`), and the `scrcpyJar` filename in `index.js`.
+- [ ] Re-verify the stream header by hand, with `DSPM_DEBUG=1`:
+      the first bytes must still be `1 dummy + 64 device name + 2×u16 width/height`, then
+      12-byte packet headers (`u64 pts/flags` with bit63 = config, bit62 = key, then `u32`
+      length) — see `parse()` in `lib/video.js`. If any of that moved, update the parser and
+      `docs/DETAIL.md` in the same PR.
+- [ ] Decode on a real device: canvas must paint, and after a subscribe-while-running the
+      first key frame must still arrive within `KEY_FRESH_MS` semantics (restart path).
+- [ ] Update the provenance table in `THIRD-PARTY-NOTICES.md` — version, source URL, size,
+      **md5**, and the upstream copyright years if they changed.
+- [ ] Grep for the old version string: `grep -rn "<old version>" --include='*.js' --include='*.md' .`
+- [ ] Add a `CHANGELOG.md` entry saying what changed and why.
+
+If the new jar adds or changes a licence obligation, update `licenses/` as well.
+
 ## What is welcome
 
 - Bug reports with `DSPM_DEBUG=1` logs and the device's Android version.
