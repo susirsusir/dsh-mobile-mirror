@@ -1,5 +1,38 @@
 # 设计说明
 
+## 侧栏面板是怎么接进去的
+
+DSH 的左侧导航不是固定列表，而是槽位订阅出来的：`sidebar` 包在启动时把
+`ctx.slots.entriesOfSlot('sidebar.panellist')` 里所有条目按 `order` 排一遍，再逐行渲染图标和名字；
+被用户取消固定的条目落进最后的「更多」菜单。所以"加一栏"= 往这个槽注册一个条目：
+
+```js
+// 侧栏那一行（图标 + 名字）
+ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+  name: 'sidebar.panellist',
+  id: 'phone-mirror',      // 也是 panel id
+  order: 40,               // 插件 0 / 自动化任务 10 / 上下文洞察 20 / 记忆系统 30
+  locale: 'phone-mirror',
+  label: () => t('page.title'),
+}, PhoneMirrorIcon))
+
+// 点进去以后铺满主区域的内容
+ctx.slots.inject('main', () => ctx.slots.register({
+  name: 'main',
+  key: 'phone-mirror',
+  locale: 'phone-mirror',
+}, PhoneMirrorPage))
+```
+
+两条约束值得记住：
+
+1. **两个槽的 id 必须一致**：侧栏点击走 `ctx.layout.selectPanel(id)`，`main` 槽再按 `key` 把
+   同一个 id 的内容挂出来。写错一个字符就是"点了没反应"。
+2. **先注册 `main` 再注册侧栏项**：内置的 mnemon 插件就是这么嵌套的，否则侧栏可能先出现、
+   点进去还是空的。
+
+浮窗（`shell.overlay`）保留着，和面板共用同一个 `mirrorStore`：在面板里切设备，浮窗跟着切。
+
 ## 一、它解决什么
 
 手机上跑着一个 App，agent 要"用"它——点按钮、填表单、看结果。同时人也想看见agent 到底在手机上点了什么。两个需求指向同一条数据通路，只是消费者不同：
@@ -9,24 +42,26 @@
 
 所以画面走 H.264 硬编码，而 agent 侧优先给结构化信息（控件树），截图只作为看渲染结果（Canvas/游戏/图表）的兜底。这条分工是刻意的：把视频塞给模型既慢又贵，而控件树通常只有几十行。
 
-## 一点五、面板的两个位置
+## 一点五、面板的三个位置
 
-客户端插件占用两个 slot，共享同一份状态（模块级的 `mirrorStore`）：
+客户端插件占用三个 slot，共享同一份状态（模块级的 `mirrorStore`）：
 
 | slot | 位置 | 作用 |
 | --- | --- | --- |
-| `shell.overlay`（id `phone-mirror-entry`） | `position: fixed` 贴在会话标题左侧座位上 | 📱 入口 + 设备管理浮层 |
-| `shell.overlay`（id `phone-mirror`） | 右下角浮动窗口 | 镜像窗口本身（可拖动、收起、关闭） |
+| `sidebar.panellist`（id `phone-mirror`） | 左侧导航一行 | 📱 图标 + 「手机镜像」，点开主视图 |
+| `main`（key `phone-mirror`） | 主区域整页 | 设备列表 + 大画面 + 传输条 + 输入归属条 |
+| `shell.overlay`（id `phone-mirror`） | 右下角浮动窗口 | 同一路画面的浮窗形态（`–` 收起 / `×` 关闭） |
 
-入口**没有**注册进 `conversation.header.leading`：契约上它确实是"会话标题前的一块
-全局导航"（`kind: 'single'`、`scope: 'root'`、不传 props），但实测这版渲染里那个位置
-不会出现，注册进去等于把按钮藏起来。现在改成自己测量
-`[data-conversation-header-leading]` 的 `getBoundingClientRect()` 再 `position: fixed`
-贴上去，拿不到座位就退回窗口左上角。`shell.leading` 也不行——它只在 `drawer` 模式或
-darwin 折叠侧栏时挂载。
+三者共用 `serial`：在面板左侧点另一台设备，浮窗立刻跟着切；浮窗里切设备，面板也同步。
+`⧉` 按钮把当前设备顺手开成浮窗。
 
-镜像窗口的 `–` 只把窗口收成标题条（`collapsed`），`×` 才真正隐藏（`mirrorOpen=false`）；
-两者都不影响 Host 侧的采集——没有订阅者时 `createVideoHub` 会在 3 秒后自己停下。
+浮窗的 `–` 只把窗口收成标题条（`collapsed`），`×` 才真正隐藏（`mirrorOpen=false`）；
+都不影响 Host 侧采集——没有订阅者时 `createVideoHub` 会在 3 秒后自己停下。
+
+历史坑（保留备查）：最初把入口注册进 `conversation.header.leading`（契约上确实是"会话标题前的
+全局导航"，`kind: 'single'`、`scope: 'root'`、不传 props），但实测这版渲染里该位置不出现；
+`shell.leading` 也只在 `drawer` 模式或 darwin 折叠侧栏时挂载。所以最终没有用"贴片"方案，
+而是按用户真正的意思做成侧栏面板。
 
 ## 二、数据通路
 

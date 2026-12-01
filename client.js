@@ -18,7 +18,9 @@ window.__ModuleLoader__.load({
     const STREAM_MAGIC = 'DSPM1\n'
 
     const NS = 'phone-mirror'
-    const CLIENT_VERSION = '0.2.3'
+    const CLIENT_VERSION = '0.3.0'
+    /** 侧栏面板 id：`main` 槽用 key、`sidebar.panellist` 槽用 id，两者同值才能联动。 */
+    const PANEL_ID = 'phone-mirror'
 
     const en = {
       'panel.title': 'Phone mirror',
@@ -57,6 +59,18 @@ window.__ModuleLoader__.load({
       'entry.locked': 'Blocked',
       'entry.agent': 'Agent',
       'entry.free': 'Idle',
+      'page.title': 'Phone mirror',
+      'page.devices': 'Devices',
+      'page.refresh': 'Refresh',
+      'page.empty': 'No device',
+      'page.emptyHint': 'Plug the phone in over USB with debugging on, or adb connect <ip>.',
+      'page.pick': 'Pick a device on the left',
+      'page.stateDevice': 'online',
+      'page.stateUnauthorized': 'unauthorized',
+      'page.stateOffline': 'offline',
+      'page.bridgeDown': 'Local bridge unavailable on port {port}',
+      'page.popOut': 'Open floating window',
+      'page.unavailable': 'The sidebar panel could not mount in this DSH build.',
     }
 
     const zh = {
@@ -83,6 +97,18 @@ window.__ModuleLoader__.load({
       'panel.unlock': '解除',
       'panel.lockHint': '锁住手机，agent 连借操作权都借不到',
       'panel.unlockHint': '允许 agent 重新借用操作权',
+      'page.title': '手机镜像',
+      'page.devices': '设备',
+      'page.refresh': '刷新',
+      'page.empty': '没有设备',
+      'page.emptyHint': '用 USB 连上手机并打开调试，或 adb connect <ip>。',
+      'page.pick': '在左侧选一台设备',
+      'page.stateDevice': '在线',
+      'page.stateUnauthorized': '未授权',
+      'page.stateOffline': '离线',
+      'page.bridgeDown': '本地桥接未就绪（端口 {port}）',
+      'page.popOut': '在浮窗中打开',
+      'page.unavailable': '这个 DSH 版本的侧栏面板挂载失败。',
     }
 
     const api = (base, path) => `${base}${path}`
@@ -239,7 +265,7 @@ window.__ModuleLoader__.load({
       }
     }
 
-    const mirrorStore = createStore({ devices: [], serial: '', mirrorOpen: false, managerOpen: false })
+    const mirrorStore = createStore({ devices: [], serial: '', mirrorOpen: false })
 
     function useMirrorStore() {
       const [snapshot, setSnapshot] = useState(mirrorStore.get())
@@ -248,299 +274,14 @@ window.__ModuleLoader__.load({
     }
 
 
-    /**
-     * 入口的定位壳：优先贴住会话标题左侧的空位（`[data-conversation-header-leading]`），
-     * 拿不到就退回窗口左上角。用 fixed 定位而不是占据那个 slot，是因为 slot 在部分
-     * 视图（抽屉/无会话/旧版本）里根本不存在，入口会跟着一起消失。
-     */
-    function MirrorEntryHost() {
-      const [seat, setSeat] = useState(null)
-
-      useEffect(() => {
-        const measure = () => {
-          const element = typeof document !== 'undefined'
-            ? document.querySelector('[data-conversation-header-leading]')
-            : null
-          if (element === null) {
-            setSeat((current) => (current === null ? current : null))
-            return
-          }
-          const rect = element.getBoundingClientRect()
-          if (rect.width === 0 && rect.height === 0 && rect.left === 0 && rect.top === 0) {
-            setSeat((current) => (current === null ? current : null))
-            return
-          }
-          setSeat((current) => {
-            const next = { left: Math.round(rect.left), top: Math.round(rect.top) }
-            if (current !== null && current.left === next.left && current.top === next.top) return current
-            return next
-          })
-        }
-        measure()
-        if (typeof window !== 'undefined') window.addEventListener('resize', measure)
-        const timer = setInterval(measure, 1200)
-        return () => {
-          if (typeof window !== 'undefined') window.removeEventListener('resize', measure)
-          clearInterval(timer)
-        }
-      }, [])
-
-      // 拿不到座位时贴左上角，但要避开 macOS 的红绿灯按钮
-      const style = seat === null
-        ? { position: 'fixed', left: 88, top: 8, zIndex: 9998 }
-        : { position: 'fixed', left: seat.left, top: seat.top + 2, zIndex: 9998 }
-
-      return h('div', { style, 'data-phone-mirror-entry-host': '' }, h(PhoneMirrorEntry, {}))
-    }
-
-    /**
-     * 左上角入口：会话标题前的「手机镜像」按钮。
-     * 点开是设备管理面板——打开/关闭镜像、看每台设备的状态和输入归属。
-     */
-    function PhoneMirrorEntry(props) {
-      const tr = typeof props?.t === 'function' ? props.t : translate
-      const t = useCallback((key, vars) => tr(key, vars), [tr])
-      const shared = useMirrorStore()
-      const [leases, setLeases] = useState({})
-      const [refreshing, setRefreshing] = useState(false)
-      const rootRef = useRef(null)
-
-      const base = `http://127.0.0.1:${DEFAULT_PORT}`
-      const insecure = typeof window !== 'undefined' && window.location?.protocol === 'https:'
-
-      const toggle = useCallback(() => {
-        mirrorStore.set((state) => ({ managerOpen: !state.managerOpen }))
-      }, [])
-
-      const closeManager = useCallback(() => mirrorStore.set({ managerOpen: false }), [])
-
-      // 点外面关掉浮层
-      useEffect(() => {
-        if (!shared.managerOpen) return undefined
-        const onDown = (event) => {
-          if (rootRef.current !== null && !rootRef.current.contains(event.target)) closeManager()
-        }
-        document.addEventListener('mousedown', onDown)
-        return () => document.removeEventListener('mousedown', onDown)
-      }, [closeManager, shared.managerOpen])
-
-      const refresh = useCallback(async () => {
-        setRefreshing(true)
-        try {
-          const response = await fetch(api(base, '/health'))
-          if (!response.ok) throw new Error(`HTTP ${response.status}`)
-          const body = await response.json()
-          mirrorStore.set({ devices: Array.isArray(body.devices) ? body.devices : [] })
-        } catch {
-          /* 桥没起来：保留原列表 */
-        } finally {
-          setRefreshing(false)
-        }
-      }, [base])
-
-      // 浮层打开时拉一遍每台设备的输入归属，让「谁在操作」一眼可见
-      useEffect(() => {
-        if (!shared.managerOpen || insecure) return undefined
-        let alive = true
-        const load = async () => {
-          const next = {}
-          await Promise.all(shared.devices.map(async (device) => {
-            try {
-              const response = await fetch(api(base, `/control?serial=${encodeURIComponent(device.serial)}`))
-              if (!response.ok) return
-              const body = await response.json()
-              next[device.serial] = { owner: body.owner === 'agent' ? 'agent' : 'human', locked: body.locked === true }
-            } catch { /* 忽略 */ }
-          }))
-          if (alive) setLeases(next)
-        }
-        void load()
-        const timer = setInterval(() => void load(), 2000)
-        return () => { alive = false; clearInterval(timer) }
-      }, [base, insecure, shared.devices, shared.managerOpen])
-
-      const openMirror = useCallback((deviceSerial) => {
-        mirrorStore.set({ serial: deviceSerial, mirrorOpen: true, managerOpen: false })
-      }, [])
-
-      const closeMirror = useCallback(() => mirrorStore.set({ mirrorOpen: false }), [])
-
-      const devices = shared.devices
-      const readyCount = devices.filter((item) => item.state === 'device').length
-      const mirroring = shared.mirrorOpen && shared.serial !== ''
-
-      const rows = devices.map((device) => {
-        const lease = leases[device.serial] ?? { owner: 'human', locked: false }
-        const usable = device.state === 'device'
-        const isCurrent = shared.serial === device.serial
-        const chip = lease.locked
-          ? { text: t('entry.locked'), color: 'var(--dsw-alias-warning-fg, #e0af68)' }
-          : lease.owner === 'agent'
-            ? { text: t('entry.agent'), color: 'var(--dsw-alias-warning-fg, #e0af68)' }
-            : { text: t('entry.free'), color: 'var(--dsw-alias-fg-muted, rgba(230,230,230,0.55))' }
-        return h(
-          'div',
-          {
-            key: device.serial,
-            style: {
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '6px 8px',
-              borderRadius: 6,
-              background: isCurrent ? 'var(--dsw-alias-bg-hover, rgba(255,255,255,0.06))' : 'transparent',
-            },
-          },
-          h('span', { style: { width: 6, height: 6, borderRadius: 3, background: usable ? '#5ac37d' : '#b05555', flex: '0 0 auto' } }),
-          h(
-            'div',
-            { style: { flex: '1 1 auto', minWidth: 0 } },
-            h('div', { style: { fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
-              device.model || device.serial),
-            h('div', { style: { fontSize: 10, opacity: 0.6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
-              `${device.serial} · ${device.state}`),
-          ),
-          h('span', { style: { fontSize: 10, color: chip.color, flex: '0 0 auto' } }, chip.text),
-          h(
-            'button',
-            {
-              type: 'button',
-              disabled: !usable,
-              onClick: () => (isCurrent && shared.mirrorOpen ? closeMirror() : openMirror(device.serial)),
-              style: {
-                flex: '0 0 auto',
-                fontSize: 10,
-                padding: '3px 8px',
-                borderRadius: 5,
-                cursor: usable ? 'pointer' : 'not-allowed',
-                opacity: usable ? 1 : 0.5,
-                border: '1px solid var(--dsw-alias-border, rgba(255,255,255,0.16))',
-                background: 'transparent',
-                color: 'inherit',
-              },
-            },
-            isCurrent && shared.mirrorOpen ? t('entry.close') : t('entry.open'),
-          ),
-        )
-      })
-
-      const popover = shared.managerOpen
-        ? h(
-            'div',
-            {
-              style: {
-                position: 'absolute',
-                top: 'calc(100% + 6px)',
-                left: 0,
-                zIndex: 10000,
-                width: 280,
-                padding: 8,
-                borderRadius: 10,
-                border: '1px solid var(--dsw-alias-border, rgba(255,255,255,0.16))',
-                background: 'var(--dsw-alias-bg-elevated, #1b1b1f)',
-                color: 'var(--dsw-alias-fg, #e6e6e6)',
-                boxShadow: '0 10px 28px rgba(0,0,0,0.4)',
-                fontFamily: 'inherit',
-              },
-            },
-            h(
-              'div',
-              { style: { display: 'flex', alignItems: 'center', gap: 6, padding: '2px 4px 8px' } },
-              h('span', { style: { flex: '1 1 auto', fontSize: 12, fontWeight: 600 } }, t('entry.manage')),
-              h(
-                'button',
-                {
-                  type: 'button',
-                  onClick: () => void refresh(),
-                  style: { fontSize: 10, border: 'none', background: 'transparent', color: 'inherit', opacity: refreshing ? 0.5 : 0.8, cursor: 'pointer' },
-                },
-                t('entry.refresh'),
-              ),
-              h(
-                'button',
-                {
-                  type: 'button',
-                  onClick: closeManager,
-                  title: t('entry.closeMenu'),
-                  style: { fontSize: 12, border: 'none', background: 'transparent', color: 'inherit', opacity: 0.7, cursor: 'pointer' },
-                },
-                '×',
-              ),
-            ),
-            devices.length === 0
-              ? h(
-                  'div',
-                  { style: { padding: '4px 6px 8px', fontSize: 11, lineHeight: 1.5, opacity: 0.75 } },
-                  h('div', null, t('entry.empty')),
-                  h('div', { style: { opacity: 0.7, marginTop: 4 } }, t('entry.emptyHint')),
-                )
-              : h('div', null, rows),
-            mirroring
-              ? h(
-                  'div',
-                  { style: { marginTop: 6, paddingTop: 6, borderTop: '1px solid var(--dsw-alias-border, rgba(255,255,255,0.12))' } },
-                  h(
-                    'button',
-                    {
-                      type: 'button',
-                      onClick: closeMirror,
-                      style: {
-                        width: '100%',
-                        fontSize: 11,
-                        padding: '5px 8px',
-                        borderRadius: 6,
-                        cursor: 'pointer',
-                        border: '1px solid var(--dsw-alias-border, rgba(255,255,255,0.16))',
-                        background: 'transparent',
-                        color: 'inherit',
-                      },
-                    },
-                    `${t('entry.close')} · ${shared.serial}`,
-                  ),
-                )
-              : null,
-          )
-        : null
-
-      return h(
-        'div',
-        { ref: rootRef, style: { position: 'relative', display: 'inline-flex', alignItems: 'center' } },
-        h(
-          'button',
-          {
-            type: 'button',
-            onClick: toggle,
-            title: t('entry.title'),
-            'data-phone-mirror-entry': '',
-            style: {
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4,
-              padding: '2px 6px',
-              borderRadius: 6,
-              border: '1px solid var(--dsw-alias-border, rgba(255,255,255,0.14))',
-              background: mirroring ? 'var(--dsw-alias-bg-hover, rgba(255,255,255,0.08))' : 'transparent',
-              color: 'inherit',
-              fontSize: 11,
-              cursor: 'pointer',
-              lineHeight: 1.4,
-            },
-          },
-          h('span', { style: { fontSize: 13 } }, '📱'),
-          devices.length > 0
-            ? h('span', { style: { fontSize: 10, opacity: 0.75 } }, mirroring ? '●' : `${readyCount}`)
-            : null,
-        ),
-        popover,
-      )
-    }
-
     function PhoneMirrorPanel(props) {
       const tr = typeof props?.t === 'function' ? props.t : translate
       const t = useCallback((key, vars) => tr(key, vars), [tr])
+      // 'page' 变体：铺在侧栏面板里（无拖拽/收起/关闭，画面吃满剩余高度）
+      const page = props?.variant === 'page'
 
       const shared = useMirrorStore()
-      const open = shared.mirrorOpen
+      const open = page ? true : shared.mirrorOpen
       const devices = shared.devices
       const serial = shared.serial
       const setOpen = useCallback((next) => mirrorStore.set({ mirrorOpen: next }), [])
@@ -776,15 +517,15 @@ window.__ModuleLoader__.load({
       const header = h(
         'div',
         {
-          onPointerDown: onHeaderPointerDown,
-          onPointerMove: onHeaderPointerMove,
-          onPointerUp: onHeaderPointerUp,
+          onPointerDown: page ? undefined : onHeaderPointerDown,
+          onPointerMove: page ? undefined : onHeaderPointerMove,
+          onPointerUp: page ? undefined : onHeaderPointerUp,
           style: {
             display: 'flex',
             alignItems: 'center',
             gap: 6,
             padding: '6px 8px',
-            cursor: 'move',
+            cursor: page ? 'default' : 'move',
             borderBottom: '1px solid var(--dsw-alias-border, rgba(255,255,255,0.12))',
             fontSize: 12,
             color: 'var(--dsw-alias-fg-muted, rgba(230,230,230,0.75))',
@@ -810,63 +551,62 @@ window.__ModuleLoader__.load({
               devices.map((item) => h('option', { key: item.serial, value: item.serial }, item.model || item.serial)),
             )
           : null,
-        h(
-          'button',
-          {
-            type: 'button',
-            title: collapsed ? t('panel.expandBar') : t('panel.collapse'),
-            onClick: () => setCollapsed((value) => !value),
-            style: { border: 'none', background: 'transparent', color: 'inherit', cursor: 'pointer', fontSize: 14 },
-          },
-          collapsed ? '+' : '–',
-        ),
-        h(
-          'button',
-          {
-            type: 'button',
-            title: t('panel.close'),
-            onClick: () => {
-              setOpen(false)
-              mirrorStore.set({ managerOpen: false })
-            },
-            style: {
-              border: 'none',
-              background: 'transparent',
-              color: 'inherit',
-              cursor: 'pointer',
-              fontSize: 14,
-              lineHeight: 1,
-            },
-          },
-          '×',
-        ),
+        // 页面变体不需要收起/关闭：关掉面板等于切走侧栏项
+        page
+          ? null
+          : h(
+              'button',
+              {
+                type: 'button',
+                title: collapsed ? t('panel.expandBar') : t('panel.collapse'),
+                onClick: () => setCollapsed((value) => !value),
+                style: { border: 'none', background: 'transparent', color: 'inherit', cursor: 'pointer', fontSize: 14 },
+              },
+              collapsed ? '+' : '–',
+            ),
+        page
+          ? null
+          : h(
+              'button',
+              {
+                type: 'button',
+                title: t('panel.close'),
+                onClick: () => setOpen(false),
+                style: {
+                  border: 'none',
+                  background: 'transparent',
+                  color: 'inherit',
+                  cursor: 'pointer',
+                  fontSize: 14,
+                  lineHeight: 1,
+                },
+              },
+              '×',
+            ),
       )
 
       let screen
       if (insecure) {
         screen = h('div', { style: { padding: 12, fontSize: 12, lineHeight: 1.5 } }, t('panel.insecure'))
-      } else if (mode === 'png') {
+      }
+      // 页面变体把画面居中、吃满剩余高度；浮窗变体按宽度铺满
+      const stageStyle = page
+        ? { position: 'relative', background: '#000', flex: '1 1 auto', minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }
+        : { position: 'relative', background: '#000' }
+      const surfaceStyle = page
+        ? { display: 'block', maxWidth: '100%', maxHeight: '100%', width: 'auto', height: 'auto', cursor: 'crosshair' }
+        : { display: 'block', width: '100%', height: 'auto', cursor: 'crosshair' }
+      if (!insecure && mode === 'png') {
         screen = h(
           'div',
-          { style: { position: 'relative', background: '#000' } },
-          h('img', {
-            ref: imgRef,
-            alt: t('panel.title'),
-            onClick: onScreenClick,
-            style: { display: 'block', width: '100%', height: 'auto', cursor: 'crosshair', minHeight: 160 },
-          }),
+          { style: stageStyle },
+          h('img', { ref: imgRef, alt: t('panel.title'), onClick: onScreenClick, style: surfaceStyle }),
         )
-      } else {
+      } else if (!insecure) {
         screen = h(
           'div',
-          { style: { position: 'relative', background: '#000' } },
-          h('canvas', {
-            ref: canvasRef,
-            onClick: onScreenClick,
-            width: 270,
-            height: 600,
-            style: { display: 'block', width: '100%', height: 'auto', cursor: 'crosshair' },
-          }),
+          { style: stageStyle },
+          h('canvas', { ref: canvasRef, onClick: onScreenClick, width: 270, height: 600, style: surfaceStyle }),
         )
       }
 
@@ -991,10 +731,19 @@ window.__ModuleLoader__.load({
                 ? `${serial} · ${t('panel.png')} · ${t('panel.decoder')}`
                 : `${serial} · ${t('panel.connecting')}`
 
-      return h(
-        'div',
-        {
-          style: {
+      const rootStyle = page
+        ? {
+            display: 'flex',
+            flexDirection: 'column',
+            height: '100%',
+            minHeight: 0,
+            borderRadius: 10,
+            overflow: 'hidden',
+            border: '1px solid var(--dsw-alias-border, rgba(255,255,255,0.16))',
+            background: 'var(--dsw-alias-bg-elevated, #1b1b1f)',
+            fontFamily: 'inherit',
+          }
+        : {
             position: 'fixed',
             right: 16,
             bottom: 16,
@@ -1007,8 +756,11 @@ window.__ModuleLoader__.load({
             background: 'var(--dsw-alias-bg-elevated, #1b1b1f)',
             boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
             fontFamily: 'inherit',
-          },
-        },
+          }
+
+      return h(
+        'div',
+        { style: rootStyle },
         header,
         collapsed ? null : screen,
         collapsed
@@ -1030,6 +782,210 @@ window.__ModuleLoader__.load({
         ),
         collapsed ? null : footer,
         collapsed ? null : lockBar,
+      )
+    }
+
+
+    /**
+     * 侧栏面板（`main` 槽）的整页视图：左边设备列表，右边实时画面。
+     *
+     * 与浮窗共用同一个 `mirrorStore`，所以「打开哪台」在两边是一致的：
+     * 面板里点设备 = 浮窗跟着切设备，反之亦然。
+     */
+    function PhoneMirrorPage(props) {
+      const tr = typeof props?.t === 'function' ? props.t : translate
+      const t = useCallback((key, vars) => tr(key, vars), [tr])
+      const shared = useMirrorStore()
+      const [problem, setProblem] = useState(null)
+      const [refreshing, setRefreshing] = useState(false)
+
+      const base = `http://127.0.0.1:${DEFAULT_PORT}`
+      const insecure = typeof window !== 'undefined' && window.location?.protocol === 'https:'
+      const devices = shared.devices
+      const serial = shared.serial
+
+      const loadDevices = useCallback(async () => {
+        if (insecure) return
+        setRefreshing(true)
+        try {
+          const response = await fetch(api(base, '/health'))
+          if (!response.ok) throw new Error(`HTTP ${response.status}`)
+          const body = await response.json()
+          const list = Array.isArray(body.devices) ? body.devices : []
+          mirrorStore.set({ devices: list })
+          setProblem(null)
+          const current = mirrorStore.get().serial
+          const stillThere = list.some((item) => item.serial === current && item.state === 'device')
+          if (!stillThere) {
+            const ready = list.filter((item) => item.state === 'device')
+            mirrorStore.set({ serial: ready.length > 0 ? ready[0].serial : (body.defaultSerial ?? '') })
+          }
+        } catch {
+          setProblem(t('page.bridgeDown', { port: DEFAULT_PORT }))
+        } finally {
+          setRefreshing(false)
+        }
+      }, [base, insecure, t])
+
+      useEffect(() => {
+        void loadDevices()
+        const timer = setInterval(() => void loadDevices(), 5000)
+        return () => clearInterval(timer)
+      }, [loadDevices])
+
+      const stateLabel = (state) =>
+        state === 'device' ? t('page.stateDevice') : state === 'unauthorized' ? t('page.stateUnauthorized') : t('page.stateOffline')
+
+      const deviceRow = (item) =>
+        h(
+          'button',
+          {
+            key: item.serial,
+            type: 'button',
+            onClick: () => mirrorStore.set({ serial: item.serial }),
+            title: item.serial,
+            style: {
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'stretch',
+              gap: 2,
+              width: '100%',
+              padding: '8px 10px',
+              marginBottom: 6,
+              textAlign: 'left',
+              cursor: 'pointer',
+              borderRadius: 8,
+              border: `1px solid ${item.serial === serial ? 'var(--dsw-alias-accent, #4c8dff)' : 'var(--dsw-alias-border, rgba(255,255,255,0.14))'}`,
+              background: item.serial === serial ? 'var(--dsw-alias-accent-bg, rgba(76,141,255,0.12))' : 'transparent',
+              color: 'var(--dsw-alias-fg, #e6e6e6)',
+              font: 'inherit',
+            },
+          },
+          h('span', { style: { fontSize: 12, fontWeight: 600 } }, item.model || item.serial),
+          h(
+            'span',
+            { style: { fontSize: 10, opacity: 0.7, display: 'flex', gap: 6 } },
+            h('span', null, stateLabel(item.state)),
+            h('span', null, item.transport === 'usb' ? 'usb' : item.transport || ''),
+          ),
+        )
+
+      const left = h(
+        'div',
+        { style: { flex: '0 0 216px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 } },
+        h(
+          'div',
+          { style: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 11, color: 'var(--dsw-alias-fg-muted, rgba(230,230,230,0.7))' } },
+          h('span', { style: { flex: 1 } }, t('page.devices')),
+          h(
+            'button',
+            {
+              type: 'button',
+              onClick: () => void loadDevices(),
+              disabled: refreshing || insecure,
+              style: { border: 'none', background: 'transparent', color: 'inherit', cursor: 'pointer', fontSize: 11 },
+            },
+            refreshing ? '…' : t('page.refresh'),
+          ),
+        ),
+        h(
+          'div',
+          { style: { overflow: 'auto', minHeight: 0 } },
+          devices.length === 0
+            ? h(
+                'div',
+                { style: { fontSize: 11, lineHeight: 1.5, opacity: 0.7 } },
+                h('div', { style: { fontWeight: 600, marginBottom: 4 } }, t('page.empty')),
+                t('page.emptyHint'),
+              )
+            : devices.map(deviceRow),
+        ),
+      )
+
+      const right = serial === ''
+        ? h(
+            'div',
+            {
+              style: {
+                flex: '1 1 auto',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                border: '1px dashed var(--dsw-alias-border, rgba(255,255,255,0.16))',
+                borderRadius: 10,
+                fontSize: 12,
+                color: 'var(--dsw-alias-fg-muted, rgba(230,230,230,0.7))',
+              },
+            },
+            t('page.pick'),
+          )
+        : h(PhoneMirrorPanel, { variant: 'page', t: tr })
+
+      return h(
+        'div',
+        {
+          'data-phone-mirror-page': '',
+          style: {
+            display: 'flex',
+            flexDirection: 'column',
+            height: '100%',
+            minHeight: 0,
+            padding: 14,
+            gap: 10,
+            boxSizing: 'border-box',
+            fontFamily: 'inherit',
+          },
+        },
+        h(
+          'div',
+          { style: { display: 'flex', alignItems: 'center', gap: 8 } },
+          h('span', { style: { fontSize: 14, fontWeight: 600 } }, t('page.title')),
+          h('span', { style: { flex: 1 } }),
+          problem === null
+            ? null
+            : h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-warning, #e0af68)' } }, problem),
+          h(
+            'button',
+            {
+              type: 'button',
+              title: t('page.popOut'),
+              onClick: () => mirrorStore.set({ mirrorOpen: true }),
+              style: {
+                border: '1px solid var(--dsw-alias-border, rgba(255,255,255,0.16))',
+                background: 'transparent',
+                color: 'var(--dsw-alias-fg, #e6e6e6)',
+                borderRadius: 6,
+                padding: '3px 8px',
+                fontSize: 11,
+                cursor: 'pointer',
+              },
+            },
+            '⧉',
+          ),
+        ),
+        h('div', { style: { flex: '1 1 auto', minHeight: 0, display: 'flex', gap: 12 } }, left, right),
+      )
+    }
+
+
+    /** 侧栏那一行的图标：一个手机轮廓（跟着侧栏的 size 缩放）。 */
+    function PhoneMirrorIcon({ size }) {
+      const side = typeof size === 'number' && size > 0 ? size : 16
+      return h(
+        'svg',
+        {
+          width: side,
+          height: side,
+          viewBox: '0 0 24 24',
+          fill: 'none',
+          stroke: 'currentColor',
+          strokeWidth: 1.7,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+          'aria-hidden': 'true',
+        },
+        h('rect', { x: 6, y: 2.5, width: 12, height: 19, rx: 2.4 }),
+        h('line', { x1: 10.5, y1: 18.5, x2: 13.5, y2: 18.5 }),
       )
     }
 
@@ -1081,10 +1037,42 @@ window.__ModuleLoader__.load({
           }
         }
 
+        // 每个挂载点单独记录结果：哪个槽在这个 DSH 版本里不存在，一眼能看出来
+        const mountInto = (slot, options, Component) => {
+          const entry = { slot, id: options.id ?? options.key ?? '', mounted: false, registered: false, error: null }
+          report.slots.push(entry)
+          try {
+            ctx.slots.inject(slot, () => {
+              entry.mounted = true
+              try {
+                const dispose = ctx.slots.register({ ...options, name: slot, locale: NS }, Component)
+                entry.registered = true
+                beacon()
+                return dispose
+              } catch (error) {
+                entry.error = String(error?.message ?? error)
+                console.warn(`[phone-mirror] slot ${slot} register failed:`, error)
+                beacon()
+                return undefined
+              }
+            })
+          } catch (error) {
+            entry.error = String(error?.message ?? error)
+            console.warn(`[phone-mirror] slot ${slot} inject failed:`, error)
+            beacon()
+          }
+        }
+
+        // 浮窗镜像（会话里边聊边看）
         mount('shell.overlay', 'phone-mirror', 40, PhoneMirrorPanel)
+
+        // 先注册 `main` 再注册侧栏项：侧栏一出现这一行，点进去就有内容
+        mountInto('main', { key: PANEL_ID }, PhoneMirrorPage)
+
+        // 侧栏那一行：图标 + 名字。order 40 排在「记忆系统」(30) 之后、「更多」之前
+        mountInto('sidebar.panellist', { id: PANEL_ID, order: 40, label: () => translate('page.title') }, PhoneMirrorIcon)
+
         setTimeout(beacon, 1500)
-        // 左上角常驻入口：贴住会话标题左侧的座位，拿不到座位就贴窗口左上角
-        mount('shell.overlay', 'phone-mirror-entry', 41, MirrorEntryHost)
       },
     }
   },

@@ -3,6 +3,22 @@
 All notable changes to this project. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning is [SemVer](https://semver.org/).
 
+## [0.3.0] — 2026-12-01
+
+### Added
+- **Sidebar panel.** The mirror is now a first-class panel: a `手机镜像` row in the left
+  sidebar (after `记忆系统`, before `更多`) that opens a full-page view — device list on
+  the left, live H.264 surface on the right, transport bar and input-ownership strip
+  underneath. Registered through `main` + `sidebar.panellist`, the same pattern the
+  built-in schedule panel uses; `order: 40` keeps it below the memory panel.
+- `⧉` in the panel header pops the same device out into the floating window, so both
+  views can coexist.
+
+### Removed
+- The self-positioned 📱 overlay entry (`conversation.header.leading` measurement hack,
+  `MirrorEntryHost` / `PhoneMirrorEntry`). It was the wrong target: the menu the user
+  meant is the sidebar navigation list, not the session title bar.
+
 ## [0.2.3] — 2026-12-01
 
 ### Fixed
