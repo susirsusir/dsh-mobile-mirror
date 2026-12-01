@@ -18,7 +18,7 @@ window.__ModuleLoader__.load({
     const STREAM_MAGIC = 'DSPM1\n'
 
     const NS = 'phone-mirror'
-    const CLIENT_VERSION = '0.3.4'
+    const CLIENT_VERSION = '0.3.5'
     /** 侧栏面板 id：`main` 槽用 key、`sidebar.panellist` 槽用 id，两者同值才能联动。 */
     const PANEL_ID = 'phone-mirror'
 
@@ -49,6 +49,7 @@ window.__ModuleLoader__.load({
       'panel.close': 'Close',
       'panel.expandBar': 'Expand',
       'panel.reset': 'Double-click the title bar to reset the position',
+      'panel.standalone': 'Open in a separate window',
       'entry.title': 'Phone mirror',
       'entry.manage': 'Devices',
       'entry.refresh': 'Refresh',
@@ -71,6 +72,7 @@ window.__ModuleLoader__.load({
       'page.stateOffline': 'offline',
       'page.bridgeDown': 'Local bridge unavailable on port {port}',
       'page.summary': '{count} online',
+      'page.standalone': 'Separate window',
       'page.open': 'Open mirror',
       'page.close': 'Close mirror',
       'page.showing': 'on screen',
@@ -109,6 +111,7 @@ window.__ModuleLoader__.load({
       'panel.lockHint': '锁住手机，agent 连借操作权都借不到',
       'panel.unlockHint': '允许 agent 重新借用操作权',
       'panel.reset': '双击标题栏回到右下角',
+      'panel.standalone': '在独立窗口打开',
       'page.title': '手机镜像',
       'page.devices': '设备',
       'page.refresh': '刷新',
@@ -120,6 +123,7 @@ window.__ModuleLoader__.load({
       'page.stateOffline': '离线',
       'page.bridgeDown': '本地桥接未就绪（端口 {port}）',
       'page.summary': '{count} 台在线',
+      'page.standalone': '独立窗口',
       'page.open': '打开镜像',
       'page.close': '关闭镜像',
       'page.showing': '正在显示',
@@ -595,6 +599,11 @@ window.__ModuleLoader__.load({
       // "Rendered more hooks than during the previous render"，整个浮窗直接不出现。
       if (!open) return null
 
+      const openStandalone = () => {
+        if (serial === '') return
+        window.open(api(base, `/mirror?serial=${encodeURIComponent(serial)}`), '_blank', 'noopener')
+      }
+
       const header = h(
         'div',
         {
@@ -634,6 +643,16 @@ window.__ModuleLoader__.load({
               devices.map((item) => h('option', { key: item.serial, value: item.serial }, item.model || item.serial)),
             )
           : null,
+        h(
+          'button',
+          {
+            type: 'button',
+            title: t('panel.standalone'),
+            onClick: openStandalone,
+            style: { border: 'none', background: 'transparent', color: 'inherit', cursor: 'pointer', fontSize: 13, lineHeight: 1 },
+          },
+          '⤢',
+        ),
         h(
           'button',
           {
@@ -930,6 +949,12 @@ window.__ModuleLoader__.load({
        * 画面挂在 `shell.overlay`，本来就在面板页之上；收起面板是为了回到会话、
        * 边看手机边聊，这才是打开镜像的本来用途。
        */
+      /** 交给系统浏览器打开 /mirror：能拖到窗口外、第二块屏或全屏。 */
+      const openStandalone = useCallback((target) => {
+        if (typeof target !== 'string' || target === '') return
+        window.open(api(base, `/mirror?serial=${encodeURIComponent(target)}`), '_blank', 'noopener')
+      }, [base])
+
       const openMirror = useCallback((target) => {
         mirrorStore.set({ serial: target, mirrorOpen: true })
         try {
@@ -1132,6 +1157,7 @@ window.__ModuleLoader__.load({
               ? button(t('page.takeover'), () => void takeover(item.serial), { ghost: true })
               : null,
             online ? button(locked ? t('page.unlock') : t('page.lock'), () => void toggleLock(item.serial, locked), { ghost: true }) : null,
+            online ? button(t('page.standalone'), () => openStandalone(item.serial), { ghost: true }) : null,
             showing
               ? button(t('page.close'), closeMirror, { ghost: true })
               : button(t('page.open'), () => openMirror(item.serial), { primary: true, disabled: !online }),

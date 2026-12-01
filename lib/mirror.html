@@ -1,0 +1,551 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>手机镜像</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='6' y='2' width='12' height='20' rx='3' fill='%234c8dff'/%3E%3C/svg%3E">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0b0c0e;
+    --bar: #14161a;
+    --line: rgba(255, 255, 255, 0.12);
+    --text: #e7e8ea;
+    --muted: #9aa0a6;
+    --ok: #3ddc97;
+    --warn: #ffb454;
+    --error: #ff6b6b;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      color-scheme: light;
+      --bg: #f4f5f7;
+      --bar: #ffffff;
+      --line: rgba(0, 0, 0, 0.12);
+      --text: #16181c;
+      --muted: #5f6368;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 8px 12px;
+    background: var(--bar);
+    border-bottom: 1px solid var(--line);
+  }
+  .brand { font-weight: 600; font-size: 14px; }
+  .spacer { flex: 1 1 auto; }
+  select, button {
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 4px 10px;
+    cursor: pointer;
+  }
+  select { max-width: 220px; }
+  button:hover, select:hover { border-color: var(--muted); }
+  button:disabled { opacity: 0.45; cursor: default; }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .chip::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--muted);
+  }
+  .chip.ok { color: var(--ok); }
+  .chip.ok::before { background: var(--ok); }
+  .chip.warn { color: var(--warn); }
+  .chip.warn::before { background: var(--warn); }
+  .chip.error { color: var(--error); }
+  .chip.error::before { background: var(--error); }
+  main {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #000;
+    position: relative;
+  }
+  #screen {
+    display: block;
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
+    cursor: crosshair;
+  }
+  main.empty #screen { display: none; }
+  #placeholder {
+    color: var(--muted);
+    padding: 24px;
+    text-align: center;
+    line-height: 1.8;
+  }
+  main:not(.empty) #placeholder { display: none; }
+  footer {
+    padding: 6px 12px;
+    color: var(--muted);
+    font-size: 12px;
+    background: var(--bar);
+    border-top: 1px solid var(--line);
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  #toast {
+    position: fixed;
+    left: 50%;
+    bottom: 56px;
+    transform: translateX(-50%);
+    background: rgba(20, 22, 26, 0.92);
+    color: #fff;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 12px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease;
+    max-width: 80vw;
+  }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">手机镜像</span>
+  <select id="devices" title="选择设备"></select>
+  <span id="status" class="chip">连接中…</span>
+  <span class="spacer"></span>
+  <button id="takeover" type="button" hidden>接管</button>
+  <button id="back" type="button">返回</button>
+  <button id="home" type="button">主页</button>
+  <button id="recents" type="button">任务</button>
+  <button id="fullscreen" type="button">全屏</button>
+</header>
+<main id="stage" class="empty">
+  <canvas id="screen" width="360" height="780"></canvas>
+  <div id="placeholder">正在连接设备…</div>
+</main>
+<footer>
+  <span>点击画面即点按手机</span>
+  <span id="owner">输入归属：你</span>
+</footer>
+<div id="toast"></div>
+<script>
+(() => {
+  'use strict'
+
+  const STREAM_MAGIC = 'DSPM1\n'
+  const RECORD_HEADER_BYTES = 13
+  const PNG_INTERVAL_MS = 260
+  const DEVICE_POLL_MS = 5000
+
+  const stage = document.getElementById('stage')
+  const screenCanvas = document.getElementById('screen')
+  const deviceSelect = document.getElementById('devices')
+  const statusChip = document.getElementById('status')
+  const ownerLabel = document.getElementById('owner')
+  const takeoverButton = document.getElementById('takeover')
+  const placeholder = document.getElementById('placeholder')
+  const toastNode = document.getElementById('toast')
+
+  let devices = []
+  let serial = new URLSearchParams(location.search).get('serial') || ''
+  let mode = 'h264'
+  let generation = 0
+  let controller = null
+  let pngTimer = null
+  let retryTimer = null
+  let toastTimer = null
+  let lastOwner = 'human'
+
+  const base = location.origin
+
+  function setStatus(text, tone) {
+    statusChip.textContent = text
+    statusChip.className = 'chip' + (tone ? ' ' + tone : '')
+  }
+
+  function toast(text) {
+    toastNode.textContent = text
+    toastNode.classList.add('show')
+    if (toastTimer !== null) clearTimeout(toastTimer)
+    toastTimer = setTimeout(() => toastNode.classList.remove('show'), 2200)
+  }
+
+  function readU32(bytes, offset) {
+    return ((bytes[offset] << 24) | (bytes[offset + 1] << 16) | (bytes[offset + 2] << 8) | bytes[offset + 3]) >>> 0
+  }
+
+  function concatBytes(a, b) {
+    const out = new Uint8Array(a.length + b.length)
+    out.set(a, 0)
+    out.set(b, a.length)
+    return out
+  }
+
+  function codecStringFromKeyChunk(bytes) {
+    for (let i = 0; i + 8 < bytes.length; i += 1) {
+      const isStart = bytes[i] === 0 && bytes[i + 1] === 0 && (bytes[i + 2] === 1 || (bytes[i + 2] === 0 && bytes[i + 3] === 1))
+      if (!isStart) continue
+      const skip = bytes[i + 2] === 1 ? 3 : 4
+      const nalType = bytes[i + skip] & 0x1f
+      if (nalType !== 7) continue
+      const hex = (value) => (value ?? 0).toString(16).padStart(2, '0')
+      return 'avc1.' + hex(bytes[i + skip + 1]) + hex(bytes[i + skip + 2]) + hex(bytes[i + skip + 3])
+    }
+    return null
+  }
+
+  function drawFrame(frame) {
+    if (screenCanvas.width !== frame.displayWidth || screenCanvas.height !== frame.displayHeight) {
+      screenCanvas.width = frame.displayWidth
+      screenCanvas.height = frame.displayHeight
+    }
+    const context = screenCanvas.getContext('2d')
+    if (context !== null) context.drawImage(frame, 0, 0, screenCanvas.width, screenCanvas.height)
+    frame.close()
+    stage.classList.remove('empty')
+  }
+
+  /** 把 DSPM1 解成 VideoFrame；解码器配置失败时抛 NotSupportedError 交给外层退回 PNG。 */
+  async function pumpVideo(url, signal, onDecoderError) {
+    const response = await fetch(url, { signal, cache: 'no-store' })
+    if (!response.ok || response.body === null) throw new Error('HTTP ' + response.status)
+    const reader = response.body.getReader()
+    let decoder = null
+    let timestamp = 0
+    let pending = new Uint8Array(0)
+    let magicSeen = false
+    let firstFrame = false
+
+    try {
+      for (;;) {
+        const { value, done } = await reader.read()
+        if (done) break
+        if (value === undefined || value.length === 0) continue
+        pending = pending.length === 0 ? value : concatBytes(pending, value)
+
+        if (!magicSeen) {
+          if (pending.length < STREAM_MAGIC.length) continue
+          const head = String.fromCharCode.apply(null, pending.subarray(0, STREAM_MAGIC.length))
+          if (head !== STREAM_MAGIC) throw new Error('unexpected stream magic ' + head)
+          pending = pending.subarray(STREAM_MAGIC.length)
+          magicSeen = true
+        }
+
+        let offset = 0
+        while (pending.length - offset >= RECORD_HEADER_BYTES) {
+          const type = pending[offset]
+          const length = readU32(pending, offset + 1)
+          if (pending.length - offset - RECORD_HEADER_BYTES < length) break
+          const payload = pending.subarray(offset + RECORD_HEADER_BYTES, offset + RECORD_HEADER_BYTES + length)
+          offset += RECORD_HEADER_BYTES + length
+
+          if (type === 0x6b) {
+            if (decoder === null) {
+              const codec = codecStringFromKeyChunk(payload)
+              if (codec === null) continue
+              decoder = new VideoDecoder({
+                output: (frame) => {
+                  if (!firstFrame) {
+                    firstFrame = true
+                    setStatus('已连接 · H.264', 'ok')
+                  }
+                  drawFrame(frame)
+                },
+                error: () => {
+                  // 解码器内部错误：断开当前流，外层重连
+                  onDecoderError()
+                  controller?.abort()
+                },
+              })
+              decoder.configure({ codec, optimizeForLatency: true, hardwareAcceleration: 'prefer-hardware' })
+            }
+            timestamp += 1
+            decoder.decode(new EncodedVideoChunk({ type: 'key', timestamp, data: payload }))
+          } else if (type === 0x64 && decoder !== null && decoder.state === 'configured') {
+            timestamp += 1
+            decoder.decode(new EncodedVideoChunk({ type: 'delta', timestamp, data: payload }))
+          }
+          if (decoder !== null && decoder.decodeQueueSize > 8) {
+            while (decoder.decodeQueueSize > 4) await new Promise((resolve) => setTimeout(resolve, 8))
+          }
+        }
+        pending = pending.subarray(offset)
+      }
+    } finally {
+      if (decoder !== null && decoder.state !== 'closed') decoder.close()
+    }
+  }
+
+  function stop() {
+    generation += 1
+    if (controller !== null) {
+      controller.abort()
+      controller = null
+    }
+    if (pngTimer !== null) {
+      clearTimeout(pngTimer)
+      pngTimer = null
+    }
+    if (retryTimer !== null) {
+      clearTimeout(retryTimer)
+      retryTimer = null
+    }
+  }
+
+  function startPng() {
+    setStatus('PNG 兜底 · 约 4 帧/秒', 'warn')
+    const gen = generation
+    const tick = () => {
+      if (gen !== generation) return
+      const image = new Image()
+      image.onload = () => {
+        if (gen !== generation) return
+        if (screenCanvas.width !== image.naturalWidth || screenCanvas.height !== image.naturalHeight) {
+          screenCanvas.width = image.naturalWidth
+          screenCanvas.height = image.naturalHeight
+        }
+        const context = screenCanvas.getContext('2d')
+        if (context !== null) context.drawImage(image, 0, 0)
+        stage.classList.remove('empty')
+        setStatus('PNG 兜底 · 已连接', 'warn')
+      }
+      image.onerror = () => setStatus('取帧失败，重试中…', 'error')
+      image.src = base + '/frame.png?serial=' + encodeURIComponent(serial) + '&n=' + Date.now()
+      pngTimer = setTimeout(tick, PNG_INTERVAL_MS)
+    }
+    tick()
+  }
+
+  function start() {
+    stop()
+    if (serial === '') {
+      stage.classList.add('empty')
+      return
+    }
+    const gen = generation
+    stage.classList.remove('empty')
+
+    if (mode === 'png') {
+      startPng()
+      return
+    }
+    if (typeof VideoDecoder === 'undefined') {
+      mode = 'png'
+      startPng()
+      return
+    }
+
+    controller = new AbortController()
+    let decoderFailed = false
+    setStatus('连接中…', 'idle')
+    pumpVideo(base + '/stream?serial=' + encodeURIComponent(serial), controller.signal, () => { decoderFailed = true })
+      .then(() => {
+        if (gen !== generation) return
+        setStatus('连接断开，重试中…', 'warn')
+        retryTimer = setTimeout(() => { if (gen === generation) start() }, 1200)
+      })
+      .catch((error) => {
+        if (gen !== generation) return
+        // stop() 会 abort 并推进 generation，上面已经过滤；这里剩下的 abort 是解码器故障
+        if (error && error.name === 'AbortError' && !decoderFailed) return
+        if (error && (error.name === 'NotSupportedError' || /codec|configure/i.test(String(error.message)))) {
+          mode = 'png'
+          startPng()
+          return
+        }
+        setStatus(decoderFailed ? '解码中断，重试中…' : '桥接未就绪，重试中…', decoderFailed ? 'warn' : 'error')
+        retryTimer = setTimeout(() => { if (gen === generation) start() }, 1200)
+      })
+  }
+
+  function renderDevices() {
+    deviceSelect.innerHTML = ''
+    if (devices.length === 0) {
+      const option = document.createElement('option')
+      option.value = ''
+      option.textContent = '没有已连接的设备'
+      deviceSelect.append(option)
+      deviceSelect.disabled = true
+      return
+    }
+    deviceSelect.disabled = false
+    for (const device of devices) {
+      const option = document.createElement('option')
+      option.value = device.serial
+      option.textContent = (device.model || device.serial) + (device.state === 'device' ? '' : ' · ' + device.state)
+      deviceSelect.append(option)
+    }
+    deviceSelect.value = serial
+  }
+
+  function selectSerial(next) {
+    if (next === serial) return
+    serial = next
+    const url = new URL(location.href)
+    if (serial === '') url.searchParams.delete('serial')
+    else url.searchParams.set('serial', serial)
+    history.replaceState(null, '', url)
+    start()
+  }
+
+  async function loadDevices() {
+    try {
+      const response = await fetch(base + '/devices', { cache: 'no-store' })
+      if (!response.ok) throw new Error('HTTP ' + response.status)
+      const data = await response.json()
+      devices = Array.isArray(data.devices) ? data.devices : []
+      const ready = devices.filter((device) => device.state === 'device')
+      if (serial === '' || !ready.some((device) => device.serial === serial)) {
+        if (ready.length > 0) {
+          selectSerial(ready[0].serial)
+        } else if (devices.length > 0) {
+          selectSerial(devices[0].serial)
+        } else {
+          setStatus('没有已连接的设备', 'warn')
+          stage.classList.add('empty')
+        }
+      }
+      renderDevices()
+    } catch {
+      setStatus('本地桥接未就绪', 'error')
+    }
+  }
+
+  async function refreshControl() {
+    if (serial === '') return
+    try {
+      const response = await fetch(base + '/control?serial=' + encodeURIComponent(serial), { cache: 'no-store' })
+      if (!response.ok) return
+      const status = await response.json()
+      lastOwner = status.owner === 'agent' ? 'agent' : 'human'
+      const seconds = Math.ceil((status.ttlRemainingMs || 0) / 1000)
+      ownerLabel.textContent = lastOwner === 'agent' ? '输入归属：agent（剩余 ' + seconds + 's）' : '输入归属：你'
+      takeoverButton.hidden = lastOwner !== 'agent'
+    } catch {
+      // 桥接短暂不可用时不打扰画面
+    }
+  }
+
+  async function takeOver() {
+    if (serial === '') return
+    try {
+      await fetch(base + '/control', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ serial, action: 'disarm', actor: 'human' }),
+      })
+      toast('已接管，agent 的操作已暂停')
+      refreshControl()
+    } catch {
+      toast('接管失败，请重试')
+    }
+  }
+
+  async function sendKey(key) {
+    if (serial === '') return
+    try {
+      const response = await fetch(base + '/key', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ serial, key, actor: 'human' }),
+      })
+      if (response.status === 409) toast('agent 正在操作手机，先点「接管」')
+    } catch {
+      toast('按键发送失败')
+    }
+  }
+
+  function screenPoint(event) {
+    const rect = screenCanvas.getBoundingClientRect()
+    if (rect.width === 0 || rect.height === 0) return null
+    // canvas 用 max-width/max-height 等比缩放，命中点要按实际渲染区域换算
+    const scale = Math.min(rect.width / screenCanvas.width, rect.height / screenCanvas.height)
+    const width = screenCanvas.width * scale
+    const height = screenCanvas.height * scale
+    const left = rect.left + (rect.width - width) / 2
+    const top = rect.top + (rect.height - height) / 2
+    if (event.clientX < left || event.clientX > left + width || event.clientY < top || event.clientY > top + height) return null
+    return {
+      x: Math.round(((event.clientX - left) / width) * screenCanvas.width),
+      y: Math.round(((event.clientY - top) / height) * screenCanvas.height),
+    }
+  }
+
+  screenCanvas.addEventListener('click', async (event) => {
+    if (lastOwner === 'agent') {
+      toast('agent 正在操作手机，先点「接管」')
+      return
+    }
+    const point = screenPoint(event)
+    if (point === null || serial === '') return
+    try {
+      const response = await fetch(base + '/tap', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ serial, x: point.x, y: point.y, actor: 'human' }),
+      })
+      if (response.status === 409) {
+        toast('agent 正在操作手机，先点「接管」')
+        refreshControl()
+      }
+    } catch {
+      toast('点击发送失败')
+    }
+  })
+
+  deviceSelect.addEventListener('change', () => selectSerial(deviceSelect.value))
+  takeoverButton.addEventListener('click', takeOver)
+  document.getElementById('back').addEventListener('click', () => sendKey('back'))
+  document.getElementById('home').addEventListener('click', () => sendKey('home'))
+  document.getElementById('recents').addEventListener('click', () => sendKey('recents'))
+  document.getElementById('fullscreen').addEventListener('click', () => {
+    if (document.fullscreenElement === null) stage.requestFullscreen?.()
+    else document.exitFullscreen?.()
+  })
+
+  // 设备热插拔：定时刷新列表，但当前设备还在就不打断画面
+  setInterval(loadDevices, DEVICE_POLL_MS)
+  setInterval(refreshControl, 2000)
+
+  loadDevices().then(() => {
+    renderDevices()
+    // 首个设备由 loadDevices 里的 selectSerial 启动；这里只补 URL 已带合法 serial 的情况
+    if (serial !== '' && controller === null && pngTimer === null) start()
+  })
+  refreshControl()
+})()
+</script>
+</body>
+</html>

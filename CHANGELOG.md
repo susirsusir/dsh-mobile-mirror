@@ -3,6 +3,20 @@
 All notable changes to this project. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning is [SemVer](https://semver.org/).
 
+## [0.3.5] — 2026-12-01
+
+### Added
+- **独立窗口 `/mirror`。** 桥接服务新增一个自包含页面（`lib/mirror.html`），不依赖 DSH 的
+  React 壳，直接在系统浏览器里打开：可任意拉伸、全屏、拖到第二块屏，画面不再受 DSH 窗口
+  边界限制。支持 H.264 / WebCodecs，缺解码器时退回 PNG 兜底；带设备切换、返回/主页/任务、
+  点击点按、输入归属提示和「接管」。
+- 浮窗标题栏新增「⤢ 在独立窗口打开」，设备管理页每台在线设备也多了「独立窗口」按钮。
+  两者都走 `window.open`，DSH 桌面会把 http 链接交给系统浏览器（主窗口拒绝内嵌新窗口）。
+
+### Changed
+- 独立窗口是浏览器标签/窗口，**不会总在最前**；真正置顶浮窗需要 Electron 主进程能力，
+  插件侧做不到。
+
 ## [0.3.4] — 2026-12-01
 
 ### Fixed

@@ -62,6 +62,12 @@ ctx.slots.inject('main', () => ctx.slots.register({
 拖拽按浮窗自身四边夹紧，窗口缩放或收起/展开后会自动拉回可视区，标题栏双击回到右下角；
 画面高度随视口收缩（`object-fit: contain`），小窗口里整机可见。都不影响 Host 侧采集——没有订阅者时 `createVideoHub` 会在 3 秒后自己停下。
 
+除三个 slot 外，桥接服务还提供一个不依赖 DSH 壳的独立页面 `GET /mirror?serial=<设备>`
+（`lib/mirror.html`，自包含）：给系统浏览器打开，用于把画面拖到 DSH 窗口外、第二块屏或全屏。
+它和浮窗共用 `/stream`、`/frame.png`、`/tap`、`/key`、`/control`，WebCodecs 不可用时同样退回
+PNG 兜底。DSH 桌面主窗口的 `setWindowOpenHandler` 拒绝内嵌新窗口并把 http(s) 交给系统浏览器，
+所以 `window.open` 只会得到浏览器标签/窗口；要"总在最前"必须改 Electron 主进程，插件做不到。
+
 历史坑（保留备查）：最初把入口注册进 `conversation.header.leading`（契约上确实是"会话标题前的
 全局导航"），但实测这版渲染里该位置不出现，于是退化成自绘浮层贴片——方向错了，用户要的是
 侧栏导航项，最终改成上面的 panel + 管理页。
@@ -74,7 +80,7 @@ ctx.slots.inject('main', () => ctx.slots.register({
 │     │                                                │
 │  lib/server.js  ←127.0.0.1:7799→                     │
 │     │  GET /stream  (DSPM1 分帧：k/d + Annex-B)      │
-│     │  GET /frame.png /uitree /health /control       │
+│     │  GET /frame.png /mirror /uitree /health /control │
 │     │  POST /tap /swipe /key /type /control          │
 │  lib/video.js  ──scrcpy server + adb forward──▶ 手机 │
 │  lib/adb.js    ──adb 子进程──▶ 手机                  │
