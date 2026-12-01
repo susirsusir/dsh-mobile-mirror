@@ -56,3 +56,7 @@ agent: phone_disarm()                                        → 主动交还
 - 页面若是 https，浏览器会拦本地 http 帧流；此时面板提示改用 `ctx.connection` 通道（`docs/DETAIL.md` 有迁移路径）。
 - 只支持 Android。iOS 需要 WebDriverAgent 或 pymobiledevice3，完全是另一条路。
 - scrcpy server（`vendor/scrcpy-server-1.25.jar`）以 shell 身份 `app_process` 启动，**启动后会自删 jar**，所以每次开流前都会比对 md5 重新 push；`max_size=720` 是对长边等比缩放（1080×2400 → 328×720）。
+## 许可
+
+- 本项目：MIT，见 [LICENSE](LICENSE)。
+- 捆绑的 `vendor/scrcpy-server-1.25.jar`：scrcpy 的 server（Apache-2.0，未修改，来自 v1.25 release）。来源、校验和与合规说明见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)，许可证全文见 [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt)。
