@@ -63,10 +63,16 @@ ctx.slots.inject('main', () => ctx.slots.register({
 画面高度随视口收缩（`object-fit: contain`），小窗口里整机可见。都不影响 Host 侧采集——没有订阅者时 `createVideoHub` 会在 3 秒后自己停下。
 
 除三个 slot 外，桥接服务还提供一个不依赖 DSH 壳的独立页面 `GET /mirror?serial=<设备>`
-（`lib/mirror.html`，自包含）：给系统浏览器打开，用于把画面拖到 DSH 窗口外、第二块屏或全屏。
-它和浮窗共用 `/stream`、`/frame.png`、`/tap`、`/key`、`/control`，WebCodecs 不可用时同样退回
-PNG 兜底。DSH 桌面主窗口的 `setWindowOpenHandler` 拒绝内嵌新窗口并把 http(s) 交给系统浏览器，
-所以 `window.open` 只会得到浏览器标签/窗口；要"总在最前"必须改 Electron 主进程，插件做不到。
+（`lib/mirror.html`，自包含）。`⤢` / `独立窗口` 按钮走 `POST /window/open`，宿主用
+`lib/window.js` spawn `osascript -l JavaScript lib/window.jxa`，开一个普通 AppKit 窗口
+（Titled + Closable + Miniaturizable + Resizable），窗口里用 `WKWebView` 加载
+`/mirror?embed=1`。因此窗口能拖到 DSH 之外、第二块屏，位置会记住；窗口是普通层级，
+不置顶，DSH 退出后由心跳（30s）回收，关闭窗口即停止拉流。
+
+`/mirror` 和浮窗共用 `/stream`、`/frame.png`、`/tap`、`/key`、`/control`，WebCodecs
+不可用时同样退回 PNG 兜底。DSH 桌面主窗口的 `setWindowOpenHandler` 仍拒绝 `window.open`
+内嵌新窗口并把 http(s) 交给系统浏览器，所以插件不再用 `window.open`；要"总在最前"必须改
+Electron 主进程，插件做不到。独立窗口仅 macOS：`osascript` 是系统自带，不需要编译或另装 App。
 
 历史坑（保留备查）：最初把入口注册进 `conversation.header.leading`（契约上确实是"会话标题前的
 全局导航"），但实测这版渲染里该位置不出现，于是退化成自绘浮层贴片——方向错了，用户要的是
@@ -81,7 +87,8 @@ PNG 兜底。DSH 桌面主窗口的 `setWindowOpenHandler` 拒绝内嵌新窗口
 │  lib/server.js  ←127.0.0.1:7799→                     │
 │     │  GET /stream  (DSPM1 分帧：k/d + Annex-B)      │
 │     │  GET /frame.png /mirror /uitree /health /control │
-│     │  POST /tap /swipe /key /type /control          │
+│     │  POST /tap /swipe /key /type /control         │
+│     │  POST /window/open → osascript → WKWebView    │
 │  lib/video.js  ──scrcpy server + adb forward──▶ 手机 │
 │  lib/adb.js    ──adb 子进程──▶ 手机                  │
 │  lib/control.js ──输入归属租约（agent ↔ 真人）       │

@@ -103,6 +103,9 @@
     cursor: crosshair;
   }
   main.empty #screen { display: none; }
+  /* 原生窗口模式：标题栏已经有「手机镜像」，页面里不再重复，也不显示无效的全屏按钮。 */
+  body.embed .brand { display: none; }
+  body.embed #fullscreen { display: none; }
   #placeholder {
     color: var(--muted);
     padding: 24px;
@@ -179,7 +182,9 @@
   const toastNode = document.getElementById('toast')
 
   let devices = []
-  let serial = new URLSearchParams(location.search).get('serial') || ''
+  const params = new URLSearchParams(location.search)
+  let serial = params.get('serial') || ''
+  if (params.get('embed') === '1') document.body.classList.add('embed')
   let mode = 'h264'
   let generation = 0
   let controller = null

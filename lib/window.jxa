@@ -1,0 +1,122 @@
+/*
+ * 独立镜像窗口：由宿主 spawn，用系统自带的 osascript 起一个普通 AppKit 窗口，
+ * 里面用 WKWebView 承载 /mirror 页面。不依赖浏览器 UI，也不要求用户另装 App。
+ *
+ * 参数（按顺序）：
+ *   1. URL           http://127.0.0.1:<port>/mirror?serial=...&embed=1
+ *   2. frameFile     窗口位置/大小（NSStringFromRect 文本，便于下次恢复）
+ *   3. focusFile     宿主写这个文件表示「把已有窗口提到前面」
+ *   4. heartbeatFile 宿主每 5s touch 一次；超过 30s 没更新就认为 DSH 已退出
+ */
+
+ObjC.import('Cocoa')
+ObjC.import('WebKit')
+
+function readText(path) {
+  var value = $.NSString.stringWithContentsOfFileEncodingError(path, $.NSUTF8StringEncoding, null)
+  return value.isNil() ? '' : ObjC.unwrap(value)
+}
+
+function writeText(path, text) {
+  var value = $.NSString.stringWithString(text)
+  value.writeToFileAtomicallyEncodingError(path, true, $.NSUTF8StringEncoding, null)
+}
+
+function modificationTime(path) {
+  var attributes = $.NSFileManager.defaultManager.attributesOfItemAtPathError(path, null)
+  if (attributes.isNil()) return 0
+  var date = attributes.objectForKey($.NSFileModificationDate)
+  return date.isNil() ? 0 : date.timeIntervalSince1970
+}
+
+function run(argv) {
+  var urlText = argv[0]
+  var frameFile = argv[1]
+  var focusFile = argv[2]
+  var heartbeatFile = argv[3]
+
+  var app = $.NSApplication.sharedApplication
+  // 不占 Dock，不抢菜单栏；窗口本身仍然是普通层级。
+  app.setActivationPolicy(1)
+
+  var width = 360
+  var height = 780
+  var screenFrame = $.NSScreen.mainScreen.visibleFrame
+  var screenWidth = $.NSWidth(screenFrame)
+  var screenHeight = $.NSHeight(screenFrame)
+  var x = $.NSMinX(screenFrame) + screenWidth - width - 24
+  var y = $.NSMinY(screenFrame) + Math.max(24, (screenHeight - height) / 2)
+
+  var style = $.NSWindowStyleMaskTitled |
+    $.NSWindowStyleMaskClosable |
+    $.NSWindowStyleMaskMiniaturizable |
+    $.NSWindowStyleMaskResizable
+  var window = $.NSWindow.alloc.initWithContentRectStyleMaskBackingDefer(
+    $.NSMakeRect(x, y, width, height), style, 2, false,
+  )
+  window.setTitle('手机镜像')
+  window.setReleasedWhenClosed(false)
+  window.setMinSize($.NSMakeSize(300, 480))
+  window.setLevel(0)
+
+  var saved = readText(frameFile)
+  var restored = false
+  if (saved !== '') {
+    var rect = $.NSRectFromString($(saved))
+    if (rect.size.width > 200 && rect.size.height > 300) {
+      window.setFrameDisplay(rect, false)
+      restored = true
+    }
+  }
+  if (!restored) window.setFrameDisplay($.NSMakeRect(x, y, width, height), false)
+
+  var web = $.WKWebView.alloc.initWithFrame(window.contentLayoutRect)
+  web.setAutoresizingMask(2 | 16)
+  window.setContentView(web)
+  window.makeKeyAndOrderFront(null)
+  app.activateIgnoringOtherApps(true)
+  web.loadRequest($.NSURLRequest.requestWithURL($.NSURL.URLWithString(urlText)))
+
+  var startedAt = Date.now() / 1000
+  var lastFrame = ObjC.unwrap($.NSStringFromRect(window.frame))
+  var lastFocus = modificationTime(focusFile)
+  var closed = false
+
+  function shutdown() {
+    if (closed) return
+    closed = true
+    try { writeText(frameFile, ObjC.unwrap($.NSStringFromRect(window.frame))) } catch (error) { /* 忽略 */ }
+    app.terminate(null)
+  }
+
+  function tick() {
+    if (closed) return
+    if (!window.isVisible && !window.isMiniaturized) {
+      shutdown()
+      return
+    }
+
+    var frame = ObjC.unwrap($.NSStringFromRect(window.frame))
+    if (frame !== lastFrame) {
+      lastFrame = frame
+      writeText(frameFile, frame)
+    }
+
+    var focus = modificationTime(focusFile)
+    if (focus > lastFocus) {
+      lastFocus = focus
+      window.makeKeyAndOrderFront(null)
+      app.activateIgnoringOtherApps(true)
+    }
+
+    // 宿主退出后 30s 内没人续心跳，窗口自己关掉，避免留下孤儿进程。
+    var now = Date.now() / 1000
+    var heartbeat = modificationTime(heartbeatFile)
+    if (heartbeat > 0 && now - heartbeat > 30) shutdown()
+    else if (heartbeat === 0 && now - startedAt > 45) shutdown()
+  }
+
+  $.NSTimer.scheduledTimerWithTimeIntervalRepeatsBlock(1, true, function (timer) { tick() })
+  tick()
+  app.run()
+}

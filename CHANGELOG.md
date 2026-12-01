@@ -3,6 +3,23 @@
 All notable changes to this project. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning is [SemVer](https://semver.org/).
 
+## [0.4.0] — 2026-12-01
+
+### Added
+- **原生独立窗口。** `⤢` 和「独立窗口」按钮不再打开浏览器，而是由宿主 spawn 一个
+  AppKit 窗口（`lib/window.jxa`，`osascript -l JavaScript` 执行）：标准标题栏可拖动、
+  可缩放，能放到 DSH 窗口之外或第二块屏；记住上次位置，DSH 退出时窗口一起关闭。
+  窗口内仍是 `/mirror` 页面（`?embed=1` 会隐藏重复标题和无效的全屏按钮），
+  因此设备切换、点击点按、输入归属、H.264/PNG 兜底全部复用。
+- 新增 `POST /window/open {serial}`：宿主侧窗口管理器（`lib/window.js`）负责进程生命周期、
+  同设备复用窗口、心跳与孤儿进程回收。
+
+### Changed
+- 独立窗口是**普通层级**，不置顶；点 DSH 会把它盖住。需要始终浮在最前得改 Electron 主进程，
+  插件侧做不到。
+- 仅 macOS：依赖系统自带的 `osascript`，不需要编译，也不需要另装 App。
+- `/mirror` 页面保留，作为窗口内容和直接打开调试的入口。
+
 ## [0.3.5] — 2026-12-01
 
 ### Added

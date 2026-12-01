@@ -17,8 +17,30 @@ window.__ModuleLoader__.load({
     const RECORD_HEADER_BYTES = 13
     const STREAM_MAGIC = 'DSPM1\n'
 
+    /**
+     * 让宿主 spawn 一个原生窗口（不是浏览器标签页）。
+     * 宿主没更新时接口不存在，这里抛错，由调用方显示提示。
+     */
+    async function requestNativeWindow(base, serial) {
+      const response = await fetch(`${base}/window/open`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ serial }),
+      })
+      let payload = null
+      try {
+        payload = await response.json()
+      } catch {
+        /* 非 JSON 响应，用状态码兜底 */
+      }
+      if (!response.ok || payload?.ok === false) {
+        throw new Error(payload?.message ?? payload?.error ?? `HTTP ${response.status}`)
+      }
+      return payload
+    }
+
     const NS = 'phone-mirror'
-    const CLIENT_VERSION = '0.3.5'
+    const CLIENT_VERSION = '0.4.0'
     /** 侧栏面板 id：`main` 槽用 key、`sidebar.panellist` 槽用 id，两者同值才能联动。 */
     const PANEL_ID = 'phone-mirror'
 
@@ -50,6 +72,7 @@ window.__ModuleLoader__.load({
       'panel.expandBar': 'Expand',
       'panel.reset': 'Double-click the title bar to reset the position',
       'panel.standalone': 'Open in a separate window',
+      'panel.windowFailed': 'Could not open the native window. Restart DSH so the host loads the new version.',
       'entry.title': 'Phone mirror',
       'entry.manage': 'Devices',
       'entry.refresh': 'Refresh',
@@ -73,6 +96,7 @@ window.__ModuleLoader__.load({
       'page.bridgeDown': 'Local bridge unavailable on port {port}',
       'page.summary': '{count} online',
       'page.standalone': 'Separate window',
+      'page.windowFailed': 'Could not open the native window. Restart DSH so the host loads the new version.',
       'page.open': 'Open mirror',
       'page.close': 'Close mirror',
       'page.showing': 'on screen',
@@ -81,7 +105,7 @@ window.__ModuleLoader__.load({
       'page.unlock': 'Unblock',
       'page.lockedChip': 'agent blocked',
       'page.agentChip': 'agent driving',
-      'page.hint': 'The mirror opens in a floating window, so you can watch the phone and keep chatting.',
+      'page.hint': 'The mirror can float inside DSH, or open as a native window you can drag anywhere.',
       'page.hintOpen': 'Mirror is floating — drag its title bar to move it, × to close.',
       'page.unavailable': 'The sidebar panel could not mount in this DSH build.',
     }
@@ -112,6 +136,7 @@ window.__ModuleLoader__.load({
       'panel.unlockHint': '允许 agent 重新借用操作权',
       'panel.reset': '双击标题栏回到右下角',
       'panel.standalone': '在独立窗口打开',
+      'panel.windowFailed': '独立窗口打开失败，请重启 DSH 让宿主加载新版本。',
       'page.title': '手机镜像',
       'page.devices': '设备',
       'page.refresh': '刷新',
@@ -124,6 +149,7 @@ window.__ModuleLoader__.load({
       'page.bridgeDown': '本地桥接未就绪（端口 {port}）',
       'page.summary': '{count} 台在线',
       'page.standalone': '独立窗口',
+      'page.windowFailed': '独立窗口打开失败，请重启 DSH 让宿主加载新版本。',
       'page.open': '打开镜像',
       'page.close': '关闭镜像',
       'page.showing': '正在显示',
@@ -132,7 +158,7 @@ window.__ModuleLoader__.load({
       'page.unlock': '解除',
       'page.lockedChip': '已禁止 agent',
       'page.agentChip': 'agent 操作中',
-      'page.hint': '镜像会以浮窗打开：一边看手机画面，一边继续对话。',
+      'page.hint': '镜像可以浮在 DSH 里，也可以开成独立窗口拖到任意位置。',
       'page.hintOpen': '镜像正在浮窗里——拖标题栏可以挪位置，× 关闭。',
       'page.unavailable': '这个 DSH 版本的侧栏面板挂载失败。',
     }
@@ -599,9 +625,14 @@ window.__ModuleLoader__.load({
       // "Rendered more hooks than during the previous render"，整个浮窗直接不出现。
       if (!open) return null
 
-      const openStandalone = () => {
+      const openStandalone = async () => {
         if (serial === '') return
-        window.open(api(base, `/mirror?serial=${encodeURIComponent(serial)}`), '_blank', 'noopener')
+        try {
+          await requestNativeWindow(base, serial)
+          setProblem(null)
+        } catch {
+          setProblem(t('panel.windowFailed'))
+        }
       }
 
       const header = h(
@@ -949,11 +980,16 @@ window.__ModuleLoader__.load({
        * 画面挂在 `shell.overlay`，本来就在面板页之上；收起面板是为了回到会话、
        * 边看手机边聊，这才是打开镜像的本来用途。
        */
-      /** 交给系统浏览器打开 /mirror：能拖到窗口外、第二块屏或全屏。 */
-      const openStandalone = useCallback((target) => {
+      /** 让宿主开一个原生窗口：能拖到 DSH 之外，也不经过浏览器。 */
+      const openStandalone = useCallback(async (target) => {
         if (typeof target !== 'string' || target === '') return
-        window.open(api(base, `/mirror?serial=${encodeURIComponent(target)}`), '_blank', 'noopener')
-      }, [base])
+        try {
+          await requestNativeWindow(base, target)
+          setProblem(null)
+        } catch {
+          setProblem(t('page.windowFailed'))
+        }
+      }, [base, t])
 
       const openMirror = useCallback((target) => {
         mirrorStore.set({ serial: target, mirrorOpen: true })

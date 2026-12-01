@@ -10,7 +10,7 @@
  */
 
 import { mkdir, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -31,6 +31,7 @@ import {
 } from './lib/adb.js'
 import { ControlLockedError, createControlStore } from './lib/control.js'
 import { startPanelServer } from './lib/server.js'
+import { createWindowManager } from './lib/window.js'
 
 export const name = 'phone-mirror'
 export const inject = ['tools']
@@ -122,6 +123,14 @@ export function apply(ctx, config) {
     probeClientServices: () => state.clientGraphProbe ?? null,
   }
 
+  // 独立窗口：窗口进程由宿主 spawn，插件本身仍然只装一个。
+  const windows = createWindowManager({
+    scriptPath: join(dirname(fileURLToPath(import.meta.url)), 'lib', 'window.jxa'),
+    stateDir: join(homedir(), '.dsh', 'phone-mirror', 'windows'),
+    log: (message) => ctx.logger?.info?.(message),
+  })
+  state.openWindow = (serial, url) => windows.open(serial, url)
+
   // 客户端插件清单（只读诊断）：侧栏入口消失时先看这里，确认 host 到底有没有把本插件编进 graph。
   try {
     const names = ['clientModules', 'webServer', 'webApp', 'loader', 'server']
@@ -172,6 +181,7 @@ export function apply(ctx, config) {
     )
     return () => {
       disposed = true
+      windows.closeAll()
       void handle?.close()
     }
   })
