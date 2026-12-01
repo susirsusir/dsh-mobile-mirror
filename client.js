@@ -69,7 +69,17 @@ window.__ModuleLoader__.load({
       'page.stateUnauthorized': 'unauthorized',
       'page.stateOffline': 'offline',
       'page.bridgeDown': 'Local bridge unavailable on port {port}',
-      'page.popOut': 'Open floating window',
+      'page.summary': '{count} online',
+      'page.open': 'Open mirror',
+      'page.close': 'Close mirror',
+      'page.showing': 'on screen',
+      'page.takeover': 'Take over',
+      'page.lock': 'Block agent',
+      'page.unlock': 'Unblock',
+      'page.lockedChip': 'agent blocked',
+      'page.agentChip': 'agent driving',
+      'page.hint': 'The mirror opens in a floating window, so you can watch the phone and keep chatting.',
+      'page.hintOpen': 'Mirror is floating — drag its title bar to move it, × to close.',
       'page.unavailable': 'The sidebar panel could not mount in this DSH build.',
     }
 
@@ -107,7 +117,17 @@ window.__ModuleLoader__.load({
       'page.stateUnauthorized': '未授权',
       'page.stateOffline': '离线',
       'page.bridgeDown': '本地桥接未就绪（端口 {port}）',
-      'page.popOut': '在浮窗中打开',
+      'page.summary': '{count} 台在线',
+      'page.open': '打开镜像',
+      'page.close': '关闭镜像',
+      'page.showing': '正在显示',
+      'page.takeover': '接管',
+      'page.lock': '禁止 agent',
+      'page.unlock': '解除',
+      'page.lockedChip': '已禁止 agent',
+      'page.agentChip': 'agent 操作中',
+      'page.hint': '镜像会以浮窗打开：一边看手机画面，一边继续对话。',
+      'page.hintOpen': '镜像正在浮窗里——拖标题栏可以挪位置，× 关闭。',
       'page.unavailable': '这个 DSH 版本的侧栏面板挂载失败。',
     }
 
@@ -277,11 +297,8 @@ window.__ModuleLoader__.load({
     function PhoneMirrorPanel(props) {
       const tr = typeof props?.t === 'function' ? props.t : translate
       const t = useCallback((key, vars) => tr(key, vars), [tr])
-      // 'page' 变体：铺在侧栏面板里（无拖拽/收起/关闭，画面吃满剩余高度）
-      const page = props?.variant === 'page'
-
       const shared = useMirrorStore()
-      const open = page ? true : shared.mirrorOpen
+      const open = shared.mirrorOpen
       const devices = shared.devices
       const serial = shared.serial
       const setOpen = useCallback((next) => mirrorStore.set({ mirrorOpen: next }), [])
@@ -517,15 +534,15 @@ window.__ModuleLoader__.load({
       const header = h(
         'div',
         {
-          onPointerDown: page ? undefined : onHeaderPointerDown,
-          onPointerMove: page ? undefined : onHeaderPointerMove,
-          onPointerUp: page ? undefined : onHeaderPointerUp,
+          onPointerDown: onHeaderPointerDown,
+          onPointerMove: onHeaderPointerMove,
+          onPointerUp: onHeaderPointerUp,
           style: {
             display: 'flex',
             alignItems: 'center',
             gap: 6,
             padding: '6px 8px',
-            cursor: page ? 'default' : 'move',
+            cursor: 'move',
             borderBottom: '1px solid var(--dsw-alias-border, rgba(255,255,255,0.12))',
             fontSize: 12,
             color: 'var(--dsw-alias-fg-muted, rgba(230,230,230,0.75))',
@@ -551,62 +568,61 @@ window.__ModuleLoader__.load({
               devices.map((item) => h('option', { key: item.serial, value: item.serial }, item.model || item.serial)),
             )
           : null,
-        // 页面变体不需要收起/关闭：关掉面板等于切走侧栏项
-        page
-          ? null
-          : h(
-              'button',
-              {
-                type: 'button',
-                title: collapsed ? t('panel.expandBar') : t('panel.collapse'),
-                onClick: () => setCollapsed((value) => !value),
-                style: { border: 'none', background: 'transparent', color: 'inherit', cursor: 'pointer', fontSize: 14 },
-              },
-              collapsed ? '+' : '–',
-            ),
-        page
-          ? null
-          : h(
-              'button',
-              {
-                type: 'button',
-                title: t('panel.close'),
-                onClick: () => setOpen(false),
-                style: {
-                  border: 'none',
-                  background: 'transparent',
-                  color: 'inherit',
-                  cursor: 'pointer',
-                  fontSize: 14,
-                  lineHeight: 1,
-                },
-              },
-              '×',
-            ),
+        h(
+          'button',
+          {
+            type: 'button',
+            title: collapsed ? t('panel.expandBar') : t('panel.collapse'),
+            onClick: () => setCollapsed((value) => !value),
+            style: { border: 'none', background: 'transparent', color: 'inherit', cursor: 'pointer', fontSize: 14 },
+          },
+          collapsed ? '+' : '–',
+        ),
+        h(
+          'button',
+          {
+            type: 'button',
+            title: t('panel.close'),
+            onClick: () => setOpen(false),
+            style: {
+              border: 'none',
+              background: 'transparent',
+              color: 'inherit',
+              cursor: 'pointer',
+              fontSize: 14,
+              lineHeight: 1,
+            },
+          },
+          '×',
+        ),
       )
 
       let screen
       if (insecure) {
         screen = h('div', { style: { padding: 12, fontSize: 12, lineHeight: 1.5 } }, t('panel.insecure'))
       }
-      // 页面变体把画面居中、吃满剩余高度；浮窗变体按宽度铺满
-      const stageStyle = page
-        ? { position: 'relative', background: '#000', flex: '1 1 auto', minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }
-        : { position: 'relative', background: '#000' }
-      const surfaceStyle = page
-        ? { display: 'block', maxWidth: '100%', maxHeight: '100%', width: 'auto', height: 'auto', cursor: 'crosshair' }
-        : { display: 'block', width: '100%', height: 'auto', cursor: 'crosshair' }
       if (!insecure && mode === 'png') {
         screen = h(
           'div',
-          { style: stageStyle },
-          h('img', { ref: imgRef, alt: t('panel.title'), onClick: onScreenClick, style: surfaceStyle }),
+          { style: { position: 'relative', background: '#000' } },
+          h('img', {
+            ref: imgRef,
+            alt: t('panel.title'),
+            onClick: onScreenClick,
+            style: { display: 'block', width: '100%', height: 'auto', cursor: 'crosshair', minHeight: 160 },
+          }),
         )
       } else if (!insecure) {
         screen = h(
           'div',
-          { style: stageStyle },
-          h('canvas', { ref: canvasRef, onClick: onScreenClick, width: 270, height: 600, style: surfaceStyle }),
+          { style: { position: 'relative', background: '#000' } },
+          h('canvas', {
+            ref: canvasRef,
+            onClick: onScreenClick,
+            width: 270,
+            height: 600,
+            style: { display: 'block', width: '100%', height: 'auto', cursor: 'crosshair' },
+          }),
         )
       }
 
@@ -731,19 +747,10 @@ window.__ModuleLoader__.load({
                 ? `${serial} · ${t('panel.png')} · ${t('panel.decoder')}`
                 : `${serial} · ${t('panel.connecting')}`
 
-      const rootStyle = page
-        ? {
-            display: 'flex',
-            flexDirection: 'column',
-            height: '100%',
-            minHeight: 0,
-            borderRadius: 10,
-            overflow: 'hidden',
-            border: '1px solid var(--dsw-alias-border, rgba(255,255,255,0.16))',
-            background: 'var(--dsw-alias-bg-elevated, #1b1b1f)',
-            fontFamily: 'inherit',
-          }
-        : {
+      return h(
+        'div',
+        {
+          style: {
             position: 'fixed',
             right: 16,
             bottom: 16,
@@ -756,11 +763,8 @@ window.__ModuleLoader__.load({
             background: 'var(--dsw-alias-bg-elevated, #1b1b1f)',
             boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
             fontFamily: 'inherit',
-          }
-
-      return h(
-        'div',
-        { style: rootStyle },
+          },
+        },
         header,
         collapsed ? null : screen,
         collapsed
@@ -787,15 +791,16 @@ window.__ModuleLoader__.load({
 
 
     /**
-     * 侧栏面板（`main` 槽）的整页视图：左边设备列表，右边实时画面。
+     * 侧栏面板（`main` 槽）：**设备管理页**，不是画面本身。
      *
-     * 与浮窗共用同一个 `mirrorStore`，所以「打开哪台」在两边是一致的：
-     * 面板里点设备 = 浮窗跟着切设备，反之亦然。
+     * 画面留在浮窗里（`shell.overlay`），这样才能一边看手机一边对话；
+     * 这里只负责「有哪些手机 / 哪台在线 / 谁在操作 / 打开或关闭镜像」。
      */
     function PhoneMirrorPage(props) {
       const tr = typeof props?.t === 'function' ? props.t : translate
       const t = useCallback((key, vars) => tr(key, vars), [tr])
       const shared = useMirrorStore()
+      const [leases, setLeases] = useState({})
       const [problem, setProblem] = useState(null)
       const [refreshing, setRefreshing] = useState(false)
 
@@ -803,6 +808,7 @@ window.__ModuleLoader__.load({
       const insecure = typeof window !== 'undefined' && window.location?.protocol === 'https:'
       const devices = shared.devices
       const serial = shared.serial
+      const mirrorOpen = shared.mirrorOpen
 
       const loadDevices = useCallback(async () => {
         if (insecure) return
@@ -833,93 +839,171 @@ window.__ModuleLoader__.load({
         return () => clearInterval(timer)
       }, [loadDevices])
 
+      /** 每台的输入归属：谁在操作、有没有被真人上锁。 */
+      const loadLeases = useCallback(async () => {
+        if (insecure) return
+        const online = mirrorStore.get().devices.filter((item) => item.state === 'device')
+        if (online.length === 0) return
+        const next = {}
+        await Promise.all(
+          online.map(async (item) => {
+            try {
+              const response = await fetch(api(base, `/control?serial=${encodeURIComponent(item.serial)}`))
+              if (!response.ok) return
+              const body = await response.json()
+              next[item.serial] = {
+                owner: body.owner === 'agent' ? 'agent' : 'human',
+                locked: body.locked === true,
+                ttlMs: Number(body.ttlRemainingMs ?? 0),
+              }
+            } catch {
+              /* 桥没起来就保持上一次的状态 */
+            }
+          }),
+        )
+        setLeases(next)
+      }, [base, insecure])
+
+      useEffect(() => {
+        void loadLeases()
+        const timer = setInterval(() => void loadLeases(), 2000)
+        return () => clearInterval(timer)
+      }, [loadLeases])
+
+      const openMirror = useCallback((target) => {
+        mirrorStore.set({ serial: target, mirrorOpen: true })
+      }, [])
+
+      const closeMirror = useCallback(() => mirrorStore.set({ mirrorOpen: false }), [])
+
+      const takeover = useCallback(
+        async (target) => {
+          setLeases((current) => ({ ...current, [target]: { owner: 'human', locked: false, ttlMs: 0 } }))
+          try {
+            await fetch(api(base, '/control'), {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ serial: target, action: 'takeover', actor: 'human' }),
+            })
+          } catch {
+            /* 下一次轮询会纠正 */
+          }
+        },
+        [base],
+      )
+
+      const toggleLock = useCallback(
+        async (target, locked) => {
+          const next = !locked
+          setLeases((current) => ({ ...current, [target]: { ...(current[target] ?? { owner: 'human' }), locked: next } }))
+          try {
+            await fetch(api(base, '/control'), {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ serial: target, action: next ? 'lock' : 'unlock', actor: 'human' }),
+            })
+          } catch {
+            /* 同上 */
+          }
+        },
+        [base],
+      )
+
       const stateLabel = (state) =>
         state === 'device' ? t('page.stateDevice') : state === 'unauthorized' ? t('page.stateUnauthorized') : t('page.stateOffline')
 
-      const deviceRow = (item) =>
+      const chip = (text, tone) =>
+        h(
+          'span',
+          {
+            style: {
+              fontSize: 10,
+              padding: '1px 6px',
+              borderRadius: 999,
+              border: '1px solid var(--dsw-alias-border, rgba(255,255,255,0.16))',
+              color:
+                tone === 'agent'
+                  ? 'var(--dsw-alias-warning, #e0af68)'
+                  : tone === 'locked'
+                    ? 'var(--dsw-alias-danger, #f7768e)'
+                    : 'var(--dsw-alias-fg-muted, rgba(230,230,230,0.7))',
+            },
+          },
+          text,
+        )
+
+      const button = (label, onClick, options = {}) =>
         h(
           'button',
           {
-            key: item.serial,
             type: 'button',
-            onClick: () => mirrorStore.set({ serial: item.serial }),
-            title: item.serial,
+            onClick,
+            disabled: options.disabled === true,
             style: {
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'stretch',
-              gap: 2,
-              width: '100%',
-              padding: '8px 10px',
-              marginBottom: 6,
-              textAlign: 'left',
-              cursor: 'pointer',
-              borderRadius: 8,
-              border: `1px solid ${item.serial === serial ? 'var(--dsw-alias-accent, #4c8dff)' : 'var(--dsw-alias-border, rgba(255,255,255,0.14))'}`,
-              background: item.serial === serial ? 'var(--dsw-alias-accent-bg, rgba(76,141,255,0.12))' : 'transparent',
-              color: 'var(--dsw-alias-fg, #e6e6e6)',
-              font: 'inherit',
+              padding: '3px 10px',
+              fontSize: 11,
+              cursor: options.disabled === true ? 'default' : 'pointer',
+              opacity: options.disabled === true ? 0.45 : 1,
+              borderRadius: 6,
+              border: `1px solid ${options.primary === true ? 'transparent' : 'var(--dsw-alias-border, rgba(255,255,255,0.16))'}`,
+              background: options.primary === true ? 'var(--dsw-alias-accent, #4c8dff)' : 'transparent',
+              color: options.primary === true ? '#fff' : 'var(--dsw-alias-fg, #e6e6e6)',
             },
           },
-          h('span', { style: { fontSize: 12, fontWeight: 600 } }, item.model || item.serial),
-          h(
-            'span',
-            { style: { fontSize: 10, opacity: 0.7, display: 'flex', gap: 6 } },
-            h('span', null, stateLabel(item.state)),
-            h('span', null, item.transport === 'usb' ? 'usb' : item.transport || ''),
-          ),
+          label,
         )
 
-      const left = h(
-        'div',
-        { style: { flex: '0 0 216px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 } },
-        h(
+      const card = (item) => {
+        const online = item.state === 'device'
+        const lease = leases[item.serial] ?? null
+        const showing = mirrorOpen && serial === item.serial
+        const owner = lease?.owner === 'agent' ? 'agent' : 'human'
+        const locked = lease?.locked === true
+        return h(
           'div',
-          { style: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 11, color: 'var(--dsw-alias-fg-muted, rgba(230,230,230,0.7))' } },
-          h('span', { style: { flex: 1 } }, t('page.devices')),
+          {
+            key: item.serial,
+            style: {
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              padding: '10px 12px',
+              borderRadius: 10,
+              border: `1px solid ${showing ? 'var(--dsw-alias-accent, #4c8dff)' : 'var(--dsw-alias-border, rgba(255,255,255,0.14))'}`,
+              background: 'var(--dsw-alias-bg-elevated, #1b1b1f)',
+            },
+          },
           h(
-            'button',
-            {
-              type: 'button',
-              onClick: () => void loadDevices(),
-              disabled: refreshing || insecure,
-              style: { border: 'none', background: 'transparent', color: 'inherit', cursor: 'pointer', fontSize: 11 },
-            },
-            refreshing ? '…' : t('page.refresh'),
-          ),
-        ),
-        h(
-          'div',
-          { style: { overflow: 'auto', minHeight: 0 } },
-          devices.length === 0
-            ? h(
-                'div',
-                { style: { fontSize: 11, lineHeight: 1.5, opacity: 0.7 } },
-                h('div', { style: { fontWeight: 600, marginBottom: 4 } }, t('page.empty')),
-                t('page.emptyHint'),
-              )
-            : devices.map(deviceRow),
-        ),
-      )
-
-      const right = serial === ''
-        ? h(
             'div',
-            {
-              style: {
-                flex: '1 1 auto',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                border: '1px dashed var(--dsw-alias-border, rgba(255,255,255,0.16))',
-                borderRadius: 10,
-                fontSize: 12,
-                color: 'var(--dsw-alias-fg-muted, rgba(230,230,230,0.7))',
-              },
-            },
-            t('page.pick'),
-          )
-        : h(PhoneMirrorPanel, { variant: 'page', t: tr })
+            { style: { flex: '1 1 auto', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 } },
+            h(
+              'div',
+              { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600 } },
+              h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, item.model || item.serial),
+              showing ? chip(t('page.showing'), 'accent') : null,
+            ),
+            h(
+              'div',
+              { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, opacity: 0.75, flexWrap: 'wrap' } },
+              h('span', null, item.serial),
+              chip(stateLabel(item.state), online ? undefined : 'offline'),
+              online && locked ? chip(t('page.lockedChip'), 'locked') : null,
+              online && !locked && owner === 'agent' ? chip(t('page.agentChip'), 'agent') : null,
+            ),
+          ),
+          h(
+            'div',
+            { style: { display: 'flex', alignItems: 'center', gap: 6, flex: '0 0 auto' } },
+            online && owner === 'agent' && !locked ? button(t('page.takeover'), () => void takeover(item.serial)) : null,
+            online ? button(locked ? t('page.unlock') : t('page.lock'), () => void toggleLock(item.serial, locked)) : null,
+            showing
+              ? button(t('page.close'), closeMirror)
+              : button(t('page.open'), () => openMirror(item.serial), { primary: true, disabled: !online }),
+          ),
+        )
+      }
+
+      const onlineCount = devices.filter((item) => item.state === 'device').length
 
       return h(
         'div',
@@ -930,43 +1014,50 @@ window.__ModuleLoader__.load({
             flexDirection: 'column',
             height: '100%',
             minHeight: 0,
-            padding: 14,
-            gap: 10,
+            padding: 18,
+            gap: 12,
             boxSizing: 'border-box',
             fontFamily: 'inherit',
+            maxWidth: 720,
           },
         },
         h(
           'div',
-          { style: { display: 'flex', alignItems: 'center', gap: 8 } },
-          h('span', { style: { fontSize: 14, fontWeight: 600 } }, t('page.title')),
+          { style: { display: 'flex', alignItems: 'baseline', gap: 8 } },
+          h('span', { style: { fontSize: 15, fontWeight: 600 } }, t('page.title')),
+          h('span', { style: { fontSize: 11, opacity: 0.6 } }, t('page.summary', { count: onlineCount })),
           h('span', { style: { flex: 1 } }),
-          problem === null
-            ? null
-            : h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-warning, #e0af68)' } }, problem),
-          h(
-            'button',
-            {
-              type: 'button',
-              title: t('page.popOut'),
-              onClick: () => mirrorStore.set({ mirrorOpen: true }),
-              style: {
-                border: '1px solid var(--dsw-alias-border, rgba(255,255,255,0.16))',
-                background: 'transparent',
-                color: 'var(--dsw-alias-fg, #e6e6e6)',
-                borderRadius: 6,
-                padding: '3px 8px',
-                fontSize: 11,
-                cursor: 'pointer',
-              },
-            },
-            '⧉',
-          ),
+          problem === null ? null : h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-warning, #e0af68)' } }, problem),
+          button(refreshing ? '…' : t('page.refresh'), () => void loadDevices(), { disabled: refreshing || insecure }),
         ),
-        h('div', { style: { flex: '1 1 auto', minHeight: 0, display: 'flex', gap: 12 } }, left, right),
+        h(
+          'div',
+          { style: { display: 'flex', flexDirection: 'column', gap: 8, overflow: 'auto', minHeight: 0 } },
+          devices.length === 0
+            ? h(
+                'div',
+                {
+                  style: {
+                    padding: 18,
+                    borderRadius: 10,
+                    border: '1px dashed var(--dsw-alias-border, rgba(255,255,255,0.16))',
+                    fontSize: 12,
+                    lineHeight: 1.6,
+                    opacity: 0.8,
+                  },
+                },
+                h('div', { style: { fontWeight: 600, marginBottom: 4 } }, t('page.empty')),
+                t('page.emptyHint'),
+              )
+            : devices.map(card),
+        ),
+        h(
+          'div',
+          { style: { fontSize: 11, lineHeight: 1.6, opacity: 0.6 } },
+          mirrorOpen ? t('page.hintOpen') : t('page.hint'),
+        ),
       )
     }
-
 
     /** 侧栏那一行的图标：一个手机轮廓（跟着侧栏的 size 缩放）。 */
     function PhoneMirrorIcon({ size }) {

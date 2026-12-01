@@ -6,18 +6,21 @@ versioning is [SemVer](https://semver.org/).
 ## [0.3.0] — 2026-12-01
 
 ### Added
-- **Sidebar panel.** The mirror is now a first-class panel: a `手机镜像` row in the left
-  sidebar (after `记忆系统`, before `更多`) that opens a full-page view — device list on
-  the left, live H.264 surface on the right, transport bar and input-ownership strip
-  underneath. Registered through `main` + `sidebar.panellist`, the same pattern the
-  built-in schedule panel uses; `order: 40` keeps it below the memory panel.
-- `⧉` in the panel header pops the same device out into the floating window, so both
-  views can coexist.
+- **Sidebar panel = device manager.** `手机镜像` now sits in the left sidebar (after
+  `记忆系统`, before `更多`) and opens a management page: one row per phone with model,
+  serial, connection state, input-ownership chip, and `打开镜像` / `关闭镜像` /
+  `接管` / `禁止 agent` actions. Registered through `main` + `sidebar.panellist`, the
+  same pattern the built-in schedule panel uses (`order: 40`).
+
+### Changed
+- **The picture stays floating.** Embedding the live surface in the main area made the
+  conversation unusable while watching the phone, so the H.264 view remains the
+  `shell.overlay` window; the page only opens/closes it. Both share `mirrorStore`, so
+  switching device in either place switches both.
 
 ### Removed
-- The self-positioned 📱 overlay entry (`conversation.header.leading` measurement hack,
-  `MirrorEntryHost` / `PhoneMirrorEntry`). It was the wrong target: the menu the user
-  meant is the sidebar navigation list, not the session title bar.
+- The self-positioned 📱 overlay entry (`MirrorEntryHost` / `PhoneMirrorEntry`) — the
+  sidebar navigation list was the target all along.
 
 ## [0.2.3] — 2026-12-01
 

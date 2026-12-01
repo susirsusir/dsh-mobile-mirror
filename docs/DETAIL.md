@@ -48,20 +48,20 @@ ctx.slots.inject('main', () => ctx.slots.register({
 
 | slot | 位置 | 作用 |
 | --- | --- | --- |
-| `sidebar.panellist`（id `phone-mirror`） | 左侧导航一行 | 📱 图标 + 「手机镜像」，点开主视图 |
-| `main`（key `phone-mirror`） | 主区域整页 | 设备列表 + 大画面 + 传输条 + 输入归属条 |
-| `shell.overlay`（id `phone-mirror`） | 右下角浮动窗口 | 同一路画面的浮窗形态（`–` 收起 / `×` 关闭） |
+| `sidebar.panellist`（id `phone-mirror`） | 左侧导航一行 | 📱 图标 + 「手机镜像」，点开管理页 |
+| `main`（key `phone-mirror`） | 主区域整页 | **设备管理页**：列表、在线状态、输入归属、开/关镜像 |
+| `shell.overlay`（id `phone-mirror`） | 右下角浮动窗口 | **画面本身**（H.264 canvas，可拖动 / 收起 / 关闭） |
 
-三者共用 `serial`：在面板左侧点另一台设备，浮窗立刻跟着切；浮窗里切设备，面板也同步。
-`⧉` 按钮把当前设备顺手开成浮窗。
+这样分工的原因：如果画面铺在 `main` 里，切到面板就没法同时对话了。管理页只做「挑哪台、
+开不开」，画面留在浮窗里，聊天区和画面可以并存。`serial` 存在共享 store 里，所以管理页点
+另一台设备，浮窗立刻跟着切。
 
 浮窗的 `–` 只把窗口收成标题条（`collapsed`），`×` 才真正隐藏（`mirrorOpen=false`）；
 都不影响 Host 侧采集——没有订阅者时 `createVideoHub` 会在 3 秒后自己停下。
 
 历史坑（保留备查）：最初把入口注册进 `conversation.header.leading`（契约上确实是"会话标题前的
-全局导航"，`kind: 'single'`、`scope: 'root'`、不传 props），但实测这版渲染里该位置不出现；
-`shell.leading` 也只在 `drawer` 模式或 darwin 折叠侧栏时挂载。所以最终没有用"贴片"方案，
-而是按用户真正的意思做成侧栏面板。
+全局导航"），但实测这版渲染里该位置不出现，于是退化成自绘浮层贴片——方向错了，用户要的是
+侧栏导航项，最终改成上面的 panel + 管理页。
 
 ## 二、数据通路
 
