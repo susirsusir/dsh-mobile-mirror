@@ -3,6 +3,28 @@
 All notable changes to this project. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning is [SemVer](https://semver.org/).
 
+## [0.7.1] — 2026-12-01
+
+### Security
+- 本机桥接不再返回 `access-control-allow-origin: *`：只放行 `http://127.0.0.1:<端口>`、
+  `http://localhost:<端口>` 和 DSH 的 `dsh-app://app`，其它 Origin 的请求直接 403。
+- `/stream` 和 `/frame.png` 拒绝 `Sec-Fetch-Site: cross-site`，外部网页不能再把手机画面
+  当 `<img>` 嵌入或跨站读取。
+
+### Changed
+- `/stream` 每个订阅独立做关键帧门控：慢客户端只丢 delta，IDR/SPS/PPS 始终保留；
+  丢帧后 2.5s 等不到关键帧就重启一次会话逼出 IDR，6s 内不重复重启
+  （scrcpy 1.25 没有 `RESET_VIDEO`，不能按需请求关键帧）。
+
+### Added
+- `?spike=1` Worker 能力探针：上报 Worker 内 `VideoDecoder`、`OffscreenCanvas`、
+  H.264 `isConfigSupported` 结果。Chrome/WebView2 与 WKWebView 均返回支持。
+- `npm run test:stream`：覆盖关键帧门控、背压丢帧和重启节流。
+
+### Known limitations
+- Worker 解码只做了能力验证，正式渲染仍在主线程。
+- 0.7.1 的流控未在慢网络/真机长时间运行下回归。
+
 ## [0.7.0] — 2026-12-01
 
 ### Added

@@ -74,7 +74,8 @@ AppKit 的 `setLevel(3/0)` 或 WinForms 的 `TopMost`；「贴右」通过
 `POST /window/snap-right` 写 `.right` 标记，helper 把窗口移到当前屏幕工作区的右侧
 （macOS `visibleFrame.maxX - width - 12`，Windows `WorkingArea.Right - width - 12`）并夹紧 y。
 
-`/mirror` 和浮窗共用 `/stream`、`/frame.png`、`/tap`、`/key`、`/control`，WebCodecs
+`/mirror` 和浮窗共用 `/stream`、`/frame.png`、`/tap`、`/key`、`/control`；本机 HTTP 桥带 Origin
+白名单（本机端口 + `dsh-app://app`），`/stream` 和 `/frame.png` 还拒绝 cross-site 读取。WebCodecs
 不可用时同样退回 PNG 兜底。DSH 桌面主窗口的 `setWindowOpenHandler` 仍拒绝 `window.open`
 内嵌新窗口并把 http(s) 交给系统浏览器，所以插件不再用 `window.open`；原生窗口的「置顶」
 由各平台 helper 自己实现，不依赖 Electron 主进程。macOS 用系统自带 `osascript`，不需要编译
@@ -93,7 +94,7 @@ Edge `--app` 窗口（无置顶/贴右，页面顶部提示安装）。Linux 目
 │  index.js  ──注册 17 个工具──▶ agent                 │
 │     │                                                │
 │  lib/server.js  ←127.0.0.1:7799→                     │
-│     │  GET /stream  (DSPM1 分帧：k/d + Annex-B)      │
+│     │  GET /stream  (DSPM1 分帧：k/d/h + Annex-B)     │
 │     │  GET /frame.png /mirror /uitree /health /control │
 │     │  POST /tap /swipe /key /type /control         │
 │     │  POST /window/open → helper → WebView2/WKWebView │
@@ -112,7 +113,7 @@ Edge `--app` 窗口（无置顶/贴右，页面顶部提示安装）。Linux 目
 ### 视频链路（0.2.0）
 
 1. `lib/video.js` 把 `vendor/scrcpy-server-1.25.jar` push 到 `/data/local/tmp/`（**server 启动后会自删 jar**，所以每次开流前 md5 比对重推）。
-2. `adb shell "CLASSPATH=... app_process / com.genymobile.scrcpy.Server 1.25 tunnel_forward=true control=false max_size=720 max_fps=30 bit_rate=8000000"`。
+2. `adb shell "CLASSPATH=... app_process / com.genymobile.scrcpy.Server 1.25 tunnel_forward=true control=true max_size=<画质预设长边> max_fps=<预设帧率> bit_rate=<预设码率>"`。
 3. `adb forward tcp:0 localabstract:scrcpy` 拿动态端口。**注意**：adb forward 会在设备端还没 listen 时先接受连接再立刻关掉，所以"连上"不等于"通道好了"——必须等到 server 吐出的第 1 个字节（探活 dummy）。
 4. 线上格式（1.25）：`1B dummy + 64B 设备名 + 2B 宽 + 2B 高`，随后每包 `8B pts/flags + 4B 长度 + Annex-B`。bit63 是 config 包（SPS/PPS），bit62 是 key 帧。config 缓存起来跟下一个 key 帧一起下发（`k` record），否则解码器拿不到参数集会全黑。
 5. Host 侧再包一层：`DSPM1\n` 魔数 + 每条 `1B 类型 + 4B 长度 + 8B pts + 数据`，浏览器侧一次解析同一套格式。

@@ -23,6 +23,8 @@ jobs:
         run: npm run build:windows
       - name: Protocol selftest
         run: npm run test:protocol
+      - name: Stream gate selftest
+        run: npm run test:stream
       - name: Packaging selftest
         run: npm run selftest
       - uses: actions/upload-artifact@v4

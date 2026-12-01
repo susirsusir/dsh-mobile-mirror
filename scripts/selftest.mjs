@@ -119,6 +119,7 @@ check(helperExe !== null && helperExe.subarray(0, 2).toString('ascii') === 'MZ',
 const helperLoader = await readFile(join(root, 'lib', 'window-helper', 'loaders', 'x64', 'WebView2Loader.dll')).catch(() => null)
 check(helperLoader !== null && helperLoader.subarray(0, 2).toString('ascii') === 'MZ', 'x64 WebView2 loader is a PE image')
 check(pkg.scripts?.['build:windows'] === 'node scripts/build-windows-helper.mjs', 'package.json has build:windows script')
+check(pkg.scripts?.['test:stream'] === 'node scripts/stream-selftest.mjs', 'package.json has test:stream script')
 
 if (failures > 0) {
   console.error(`\nselftest failed: ${failures}/${checks} checks`)

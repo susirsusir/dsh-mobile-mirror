@@ -7,7 +7,7 @@ A [DeepSeek Harness](https://github.com/deepseek-ai) plugin that puts an **Andro
 
 ![a real frame pulled from the video stream](docs/media/frame.png)
 
-> Status: `0.7.0`, Android only, verified on Android 11 (SDK 30). Host side needs `adb` (Android platform-tools). Nothing here needs root. The native window supports macOS and Windows; Linux currently uses the `/mirror` page in a browser (the page itself is platform-neutral).
+> Status: `0.7.1`, Android only, verified on Android 11 (SDK 30). Host side needs `adb` (Android platform-tools). Nothing here needs root. The native window supports macOS and Windows; Linux currently uses the `/mirror` page in a browser (the page itself is platform-neutral).
 
 ## 它解决什么
 
@@ -134,9 +134,10 @@ agent: phone_disarm()                                        → 主动交还
 这个插件把「本机的一个 HTTP 端口」和「adb 的 shell 权限」直接暴露给了 agent，请按这个前提使用：
 
 - 本地桥只监听 `127.0.0.1:7799`，**没有鉴权**——同一台机器上的任何进程都能驱动手机，这和 `adb` 本身的信任边界一致。不要把它转发到局域网。
+- 浏览器访问带 Origin 白名单：只放行 `http://127.0.0.1:<端口>`、`http://localhost:<端口>` 和 DSH 的 `dsh-app://app`；其它网页的 `POST` 直接 `403`。`/stream` 和 `/frame.png` 还拒绝 `Sec-Fetch-Site: cross-site`，防止外部网页把手机画面当图片嵌入。
 - scrcpy server 与 `uiautomator`、`input` 都以 `shell` 身份运行：能读屏幕、读控件树、模拟输入。别在不受信任的机器上对着不受信任的设备用。
 - 真人优先：agent 必须先 `phone_arm` 借租约，真人随时可「接管」或 `phone_lock` 硬锁；面板上的真人点击永远不需要许可。
-- 插件不联网、不上传画面；视频只在 `127.0.0.1` 上从 Host 进程流到 DSH 面板。
+- 插件只有在本机没有可用 `adb` 时才主动下载官方 platform-tools；除此之外不联网、不上传画面，视频只在 `127.0.0.1` 上从 Host 进程流到页面。
 
 ## 已知边界
 
@@ -144,7 +145,7 @@ agent: phone_disarm()                                        → 主动交还
 - `input text` 不支持中文，`phone_type` 遇到非 ASCII 直接报错而不是静默丢字。
 - 页面若是 https，浏览器会拦本地 http 帧流；此时面板提示改用 `ctx.connection` 通道（`docs/DETAIL.md` 有迁移路径）。
 - 只支持 Android。iOS 需要 WebDriverAgent 或 pymobiledevice3，完全是另一条路。
-- scrcpy server（`vendor/scrcpy-server-1.25.jar`）以 shell 身份 `app_process` 启动，**启动后会自删 jar**，所以每次开流前都会比对 md5 重新 push；`max_size=720` 是对长边等比缩放（1080×2400 → 328×720）。
+- scrcpy server（`vendor/scrcpy-server-1.25.jar`）以 shell 身份 `app_process` 启动，**启动后会自删 jar**，所以每次开流前都会比对 md5 重新 push；`max_size` 按画质预设（默认 720）对长边等比缩放（1080×2400 → 328×720）。
 ## 许可
 
 - 本项目：MIT，见 [LICENSE](LICENSE)。

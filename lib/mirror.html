@@ -299,6 +299,7 @@
 
   let devices = []
   const params = new URLSearchParams(location.search)
+  const SPIKE = params.get('spike') === '1'
   let serial = params.get('serial') || ''
   const windowSerial = serial
   const embed = params.get('embed') === '1'
@@ -1067,7 +1068,7 @@
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           kind: 'mirror-debug',
-          clientVersion: '0.7.0',
+          clientVersion: '0.7.1',
           serial,
           mode,
           href: location.href,
@@ -1080,9 +1081,58 @@
     }, 1000)
   }
 
+  /**
+   * Worker 解码能力探针（?spike=1）：只上报能力，不参与正式渲染。
+   * 用来确认 WKWebView / WebView2 的 Worker 里是否有 VideoDecoder、OffscreenCanvas。
+   */
+  function runWorkerSpike() {
+    const main = {
+      worker: typeof Worker,
+      videoDecoder: typeof VideoDecoder,
+      offscreenCanvas: typeof OffscreenCanvas,
+      transfer: typeof HTMLCanvasElement !== 'undefined' && typeof HTMLCanvasElement.prototype.transferControlToOffscreen,
+      imageBitmap: typeof createImageBitmap,
+    }
+    const source = `
+      const out = { worker: true, videoDecoder: typeof VideoDecoder, offscreenCanvas: typeof OffscreenCanvas, imageBitmap: typeof createImageBitmap };
+      (async () => {
+        try {
+          if (typeof VideoDecoder !== 'undefined') {
+            const support = await VideoDecoder.isConfigSupported({ codec: 'avc1.64001f', optimizeForLatency: true });
+            out.h264 = !!support.supported;
+          }
+          if (typeof OffscreenCanvas !== 'undefined') {
+            const canvas = new OffscreenCanvas(4, 4);
+            out.ctx2d = !!canvas.getContext('2d');
+          }
+        } catch (error) { out.error = String(error); }
+        self.postMessage(out);
+      })();
+    `
+    const worker = new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })))
+    let settled = false
+    const done = (payload) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      fetch(base + '/client-log', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind: 'worker-spike', clientVersion: '0.7.1', href: location.href, serial, ua: navigator.userAgent, main, worker: payload }),
+      }).catch(() => {})
+      worker.terminate()
+    }
+    const timer = setTimeout(() => done({ timeout: true }), 5000)
+    worker.onmessage = (event) => done(event.data)
+    worker.onerror = (event) => done({ error: event.message || String(event) })
+    worker.postMessage({})
+  }
+
   // 设备热插拔：定时刷新列表，但当前设备还在就不打断画面
   setInterval(loadDevices, DEVICE_POLL_MS)
   setInterval(refreshControl, 2000)
+
+  if (SPIKE) runWorkerSpike()
 
   loadDevices().then(() => {
     renderDevices()
