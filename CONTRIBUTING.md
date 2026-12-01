@@ -28,7 +28,7 @@ curl -s -X POST localhost:7808/control -H 'content-type: application/json' \
 
 ## Upgrading the bundled scrcpy server
 
-`vendor/scrcpy-server-<x.y>.jar` is a **pinned** dependency: the wire format we parse is
+`vendor/scrcpy-server-x.y.jar` is a **pinned** dependency: the wire format we parse is
 version-specific, and a bump that is not verified end-to-end silently turns the video
 panel black. Treat it like a protocol change, not like a file copy.
 
@@ -39,10 +39,10 @@ to 1.25). Do not "just bump it".
 Checklist:
 
 - [ ] Download the release asset from upstream, not a mirror you cannot verify:
-      `https://github.com/Genymobile/scrcpy/releases/download/v<X.Y>/scrcpy-server-v<X.Y>`
+      `https://github.com/Genymobile/scrcpy/releases/download/vx.y/scrcpy-server-vx.y`
 - [ ] Record size and `md5` of the downloaded file, name it
-      `vendor/scrcpy-server-<X.Y>.jar`, and delete the old jar (do not keep two).
-- [ ] Update every place that names the version: `SCRCPY_VERSION = '<X.Y>'` in
+      `vendor/scrcpy-server-x.y.jar`, and delete the old jar (do not keep two).
+- [ ] Update every place that names the version: `SCRCPY_VERSION = 'x.y'` in
       `lib/video.js` (it is passed as the first argument to `com.genymobile.scrcpy.Server`,
       a mismatch aborts `app_process`), and the `scrcpyJar` filename in `index.js`.
 - [ ] Re-verify the stream header by hand, with `DSPM_DEBUG=1`:
