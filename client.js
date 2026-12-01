@@ -995,29 +995,20 @@ window.__ModuleLoader__.load({
           const bound = ctx.locale.bind(NS)
           translate = (key, params) => bound(key, params)
         }
-        ctx.slots.inject('shell.overlay', () =>
-          ctx.slots.register(
-            {
-              name: 'shell.overlay',
-              id: 'phone-mirror',
-              order: 40,
-              locale: NS,
-            },
-            PhoneMirrorPanel,
-          ),
-        )
+        // 槽位在不同 DSH 版本里可能增减：注册失败只降级，不要把整个插件拖死
+        const mount = (slot, id, order, Component) => {
+          try {
+            ctx.slots.inject(slot, () =>
+              ctx.slots.register({ name: slot, id, order, locale: NS }, Component),
+            )
+          } catch (error) {
+            console.warn(`[phone-mirror] slot ${slot} unavailable:`, error?.message ?? error)
+          }
+        }
+
+        mount('shell.overlay', 'phone-mirror', 40, PhoneMirrorPanel)
         // 左上角常驻入口：会话标题前面那个 📱 按钮（conversation.header.leading 不传 props）
-        ctx.slots.inject('conversation.header.leading', () =>
-          ctx.slots.register(
-            {
-              name: 'conversation.header.leading',
-              id: 'phone-mirror-entry',
-              order: 10,
-              locale: NS,
-            },
-            PhoneMirrorEntry,
-          ),
-        )
+        mount('conversation.header.leading', 'phone-mirror-entry', 10, PhoneMirrorEntry)
       },
     }
   },
