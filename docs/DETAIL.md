@@ -9,6 +9,22 @@
 
 所以画面走 H.264 硬编码，而 agent 侧优先给结构化信息（控件树），截图只作为看渲染结果（Canvas/游戏/图表）的兜底。这条分工是刻意的：把视频塞给模型既慢又贵，而控件树通常只有几十行。
 
+## 一点五、面板的两个位置
+
+客户端插件占用两个 slot，共享同一份状态（模块级的 `mirrorStore`）：
+
+| slot | 位置 | 作用 |
+| --- | --- | --- |
+| `conversation.header.leading` | 会话标题左侧（左上角） | 📱 入口 + 设备管理浮层 |
+| `shell.overlay` | 全局浮层 | 镜像窗口本身（可拖动、收起、关闭） |
+
+`shell.leading` 看着更像"左上角"，但它只在 `drawer` 模式或 darwin 折叠侧栏时挂载，
+侧栏展开时根本不渲染，不能做常驻入口。`conversation.header.leading` 的契约是
+`kind: 'single'`、`scope: 'root'`、不传 props，正好是"会话标题前的一块全局导航"。
+
+镜像窗口的 `–` 只把窗口收成标题条（`collapsed`），`×` 才真正隐藏（`mirrorOpen=false`）；
+两者都不影响 Host 侧的采集——没有订阅者时 `createVideoHub` 会在 3 秒后自己停下。
+
 ## 二、数据通路
 
 ```

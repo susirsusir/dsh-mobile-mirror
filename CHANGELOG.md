@@ -3,6 +3,22 @@
 All notable changes to this project. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning is [SemVer](https://semver.org/).
 
+## [0.2.2] — 2026-12-01
+
+### Added
+- **Top-left entry point.** A 📱 button in `conversation.header.leading` (before the
+  session title) opens a device manager: per-device connection state and input-ownership
+  chip, one-click open/close of the mirror, refresh, and a hint when no device is
+  attached. This is also where multiple devices will be managed.
+- **Real close button.** The panel header now has `×` (close, hides the panel) next to
+  `–` (collapse to just the title bar), so the mirror can be dismissed without leaving
+  the app.
+
+### Fixed
+- **Header buttons were dead.** `onHeaderPointerDown` captured the pointer for dragging
+  even when the pointerdown landed on a button, select or input, so `–`/`×`/the device
+  picker swallowed their clicks. Dragging now bails out for interactive targets.
+
 ## [0.2.1] — 2026-12-01
 
 ### Fixed
