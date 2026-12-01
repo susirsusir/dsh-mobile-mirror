@@ -18,7 +18,7 @@ window.__ModuleLoader__.load({
     const STREAM_MAGIC = 'DSPM1\n'
 
     const NS = 'phone-mirror'
-    const CLIENT_VERSION = '0.3.2'
+    const CLIENT_VERSION = '0.3.3'
     /** 侧栏面板 id：`main` 槽用 key、`sidebar.panellist` 槽用 id，两者同值才能联动。 */
     const PANEL_ID = 'phone-mirror'
 
@@ -535,6 +535,24 @@ window.__ModuleLoader__.load({
         event.currentTarget.releasePointerCapture?.(event.pointerId)
       }, [])
 
+      /** 真人硬开关：锁上之后 agent 连借操作权都借不到。 */
+      const toggleLock = useCallback(async () => {
+        const next = !locked
+        setLocked(next)
+        try {
+          await fetch(api(base, '/control'), {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ serial, action: next ? 'lock' : 'unlock', actor: 'human' }),
+          })
+        } catch {
+          setLocked(!next)
+        }
+      }, [base, locked, serial])
+
+      // 所有 hook 必须在这行之前：浮窗先以 open=false 挂载，点「打开镜像」后再渲染，
+      // 这里若还有 hook（曾经把 toggleLock 放在 return 之后），React 会报
+      // "Rendered more hooks than during the previous render"，整个浮窗直接不出现。
       if (!open) return null
 
       const header = h(
@@ -667,21 +685,6 @@ window.__ModuleLoader__.load({
         ),
       )
 
-      /** 真人硬开关：锁上之后 agent 连借操作权都借不到。 */
-      const toggleLock = useCallback(async () => {
-        const next = !locked
-        setLocked(next)
-        try {
-          await fetch(api(base, '/control'), {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ serial, action: next ? 'lock' : 'unlock', actor: 'human' }),
-          })
-        } catch {
-          setLocked(!next)
-        }
-      }, [base, locked, serial])
-
       const agentOwned = owner === 'agent'
       const ownerLabel = locked
         ? t('panel.locked')
@@ -756,6 +759,7 @@ window.__ModuleLoader__.load({
       return h(
         'div',
         {
+          'data-phone-mirror-panel': '',
           style: {
             position: 'fixed',
             right: 16,
@@ -880,8 +884,8 @@ window.__ModuleLoader__.load({
       /**
        * 打开镜像 = 打开浮窗 + 回到对话页。
        *
-       * 画面挂在 `shell.overlay`，但浮层在 DOM 里排在主区域之前，面板页铺满时会被盖住；
-       * 而且"打开镜像"的本意就是要边看边聊，所以顺手把面板收起、切回会话。
+       * 画面挂在 `shell.overlay`，本来就在面板页之上；收起面板是为了回到会话、
+       * 边看手机边聊，这才是打开镜像的本来用途。
        */
       const openMirror = useCallback((target) => {
         mirrorStore.set({ serial: target, mirrorOpen: true })

@@ -3,6 +3,17 @@
 All notable changes to this project. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning is [SemVer](https://semver.org/).
 
+## [0.3.3] — 2026-12-01
+
+### Fixed
+- **点击「打开镜像」后浮窗不出现。** `PhoneMirrorPanel` 先以 `open=false` 挂载，早退
+  `if (!open) return null` 之后还留着 `toggleLock` 这个 `useCallback`；点开镜像时多跑一个
+  hook，React 直接抛 `Rendered more hooks than during the previous render`，整个浮窗渲染
+  失败，于是看不到画面。所有 hook 已移到早退之前。
+- **文档纠正。** `shell.overlay` 在当前 app frame 里排在主区域之后且 `z-index:20`，本身就在
+  面板页之上；0.3.1 里"浮层在 DOM 里排在主区域之前、会被盖住"的说法已过时。打开镜像仍会
+  `selectPanel(null)`，但理由改成"回到会话、边看边聊"。
+
 ## [0.3.2] — 2026-12-01
 
 ### Fixed

@@ -52,7 +52,7 @@ ctx.slots.inject('main', () => ctx.slots.register({
 | `main`（key `phone-mirror`） | 主区域整页 | **设备管理页**：列表、在线状态、输入归属、开/关镜像 |
 | `shell.overlay`（id `phone-mirror`） | 右下角浮动窗口 | **画面本身**（H.264 canvas，可拖动 / 收起 / 关闭） |
 
-注意 `shell.overlay` 在 app frame 的 DOM 里排在主区域**之前**，所以面板页铺满时会把浮窗盖住；`打开镜像` 因此会顺手 `layout.selectPanel(null)` 切回会话，浮窗这才露出来。
+当前 app frame 里 `shell.overlay` 排在主区域**之后**、且自身 `z-index: 20`，浮窗本来就在面板页之上；`打开镜像` 仍会 `layout.selectPanel(null)`，目的是切回会话，方便一边看手机一边聊。
 
 这样分工的原因：如果画面铺在 `main` 里，切到面板就没法同时对话了。管理页只做「挑哪台、
 开不开」，画面留在浮窗里，聊天区和画面可以并存。`serial` 存在共享 store 里，所以管理页点
