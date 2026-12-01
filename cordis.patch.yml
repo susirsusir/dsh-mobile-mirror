@@ -1,6 +1,6 @@
 - insert:
     - id: phone-mirror
-      name: 'dsh-phone-mirror'
+      name: 'dsh-mobile-mirror'
       config:
         # adb 可执行文件。留空时依次尝试 ANDROID_HOME、~/Library/Android/sdk、PATH。
         adbPath: ''

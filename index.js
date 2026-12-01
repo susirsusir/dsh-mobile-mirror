@@ -1,5 +1,5 @@
 /**
- * dsh-phone-mirror —— 把一台 Android 手机接进 DSH。
+ * dsh-mobile-mirror —— 把一台 Android 手机接进 DSH。
  *
  * Host 侧负责两件事：
  *   1. 起一个只监听 127.0.0.1 的取帧/控制服务，供面板显示实时画面（人看）。
@@ -80,7 +80,7 @@ function summarizeClientGraph(service) {
     out.entrySample = list.slice(0, 1)
     out.entryKeys = list.length > 0 ? Object.keys(list[0] ?? {}) : []
     out.batches = Array.isArray(composed?.batches) ? composed.batches.length : null
-    ourEntry = list.find((item) => String(item?.id ?? '') === 'dsh-phone-mirror') ?? null
+    ourEntry = list.find((item) => String(item?.id ?? '') === 'dsh-mobile-mirror') ?? null
     out.plugins = ourEntry === null ? [] : [{ ...ourEntry }]
   } catch (error) {
     out.error = String(error?.message ?? error)
@@ -667,7 +667,7 @@ export function apply(ctx, config) {
 
 
 async function ensureShotDir() {
-  const dir = join(tmpdir(), 'dsh-phone-mirror')
+  const dir = join(tmpdir(), 'dsh-mobile-mirror')
   await mkdir(dir, { recursive: true })
   return dir
 }

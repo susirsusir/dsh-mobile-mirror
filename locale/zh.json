@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "手机镜像",
-    "description": "把连着的 Android 手机画面嵌进 DSH，同时给 agent 一套看屏幕、点屏幕的工具。",
+    "description": "把 Android 手机画面放进 DSH 或独立窗口，同时给 agent 一套看屏幕、点屏幕的工具。",
     "detail": "docs/DETAIL.md"
   }
 }

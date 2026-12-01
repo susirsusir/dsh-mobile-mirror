@@ -1,13 +1,13 @@
-# dsh-phone-mirror
+# dsh-mobile-mirror
 
 A [DeepSeek Harness](https://github.com/deepseek-ai) plugin that puts an **Android phone inside the agent loop** — and on your screen.
 
-- **Human**: a picture-in-picture window in the DSH UI with the phone's live screen. Click the picture, the phone gets tapped.
+- **Human**: an in-DSH floating panel, or a native macOS window you can drag anywhere on the desktop. Click or drag the picture to drive the phone.
 - **Agent**: 17 tools to read the UI tree, tap by visible text, wait for conditions, type and swipe — guarded by an ownership lease so the agent never fights you for the phone.
 
 ![a real frame pulled from the video stream](docs/media/frame.png)
 
-> Status: `0.2.x`, Android only, verified on Android 11 (SDK 30). Host side needs `adb` (Android platform-tools). Nothing here needs root.
+> Status: `0.5.0`, Android only, verified on Android 11 (SDK 30). Host side needs `adb` (Android platform-tools). Nothing here needs root. The current native window is macOS-only; the `/mirror` page itself is platform-neutral, with Windows support on the roadmap.
 
 ## 它解决什么
 
@@ -30,7 +30,7 @@ A [DeepSeek Harness](https://github.com/deepseek-ai) plugin that puts an **Andro
 ## 安装
 
 1. 确认 `adb` 可用：`adb devices` 能看到设备（USB 调试或 `adb connect` 无线均可）。
-2. 安装：先 `git clone https://github.com/susirsusir/dsh-phone-mirror.git`，然后在 DSH 里 `plugin_manager install_bundle` 指向该目录；或在 Plugins 里选 Add plugin 选这个目录。
+2. 安装：先 `git clone https://github.com/susirsusir/dsh-mobile-mirror.git`，然后在 DSH 里 `plugin_manager install_bundle` 指向该目录；或在 Plugins 里选 Add plugin 选这个目录。
 3. 插件配置（可选）：
 
    | 键 | 默认 | 说明 |

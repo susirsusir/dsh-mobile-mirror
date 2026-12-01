@@ -3,6 +3,22 @@
 All notable changes to this project. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning is [SemVer](https://semver.org/).
 
+## [0.5.0] — 2026-12-01
+
+### Changed
+- 项目改名为 **dsh-mobile-mirror**（原 `dsh-phone-mirror` 与 npm 上已有的 Windows 同名插件冲突，
+  无法发布）。包名、bundle 名、GitHub 仓库、文档与安装示例同步更新；旧仓库地址由 GitHub 重定向。
+- README 状态更新到 0.5.0，并说明原生窗口当前仅 macOS，`/mirror` 页面本身跨平台。
+
+### Fixed
+- `files` 漏掉 `vendor`，导致 npm / release tarball 里没有
+  `vendor/scrcpy-server-1.25.jar`，装上后无法拉流。现在打包会带上 jar。
+
+### Added
+- 新增 `assets/icon-180.png`，供插件市场卡片使用（SVG 仍是 DSH 内的图标）。
+- `npm run selftest`：离线校验 bundle 清单、vendor jar 大小与 MD5、JS 语法、
+  locale 详情路径、图标尺寸和版本一致性。
+
 ## [0.4.4] — 2026-12-01
 
 ### Added

@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: 'dsh-phone-mirror',
+  id: 'dsh-mobile-mirror',
   factory(require) {
     const React = require('react')
     const h = React.createElement
@@ -40,7 +40,7 @@ window.__ModuleLoader__.load({
     }
 
     const NS = 'phone-mirror'
-    const CLIENT_VERSION = '0.4.4'
+    const CLIENT_VERSION = '0.5.0'
     /** 侧栏面板 id：`main` 槽用 key、`sidebar.panellist` 槽用 id，两者同值才能联动。 */
     const PANEL_ID = 'phone-mirror'
 

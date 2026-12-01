@@ -1,9 +1,8 @@
 {
-  "name": "dsh-phone-mirror",
-  "version": "0.4.4",
-  "private": true,
+  "name": "dsh-mobile-mirror",
+  "version": "0.5.0",
   "type": "module",
-  "description": "DSH plugin: mirror and drive an Android phone from inside DeepSeek Harness (H.264 stream, UI-tree tools, input lease)",
+  "description": "DSH plugin: mirror and drive an Android phone in a native window or inside the chat, with UI-tree tools and a human/agent input lease",
   "license": "MIT",
   "exports": {
     ".": "./index.js",
@@ -15,6 +14,8 @@
     "index.js",
     "client.js",
     "lib",
+    "vendor",
+    "assets",
     "cordis.patch.yml",
     "locale/*.json",
     "docs",
@@ -26,6 +27,9 @@
     "CHANGELOG.md",
     "CONTRIBUTING.md"
   ],
+  "scripts": {
+    "selftest": "node scripts/selftest.mjs"
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
@@ -39,13 +43,13 @@
     }
   },
   "author": "susirsusir (https://github.com/susirsusir)",
-  "homepage": "https://github.com/susirsusir/dsh-phone-mirror#readme",
+  "homepage": "https://github.com/susirsusir/dsh-mobile-mirror#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/susirsusir/dsh-phone-mirror.git"
+    "url": "git+https://github.com/susirsusir/dsh-mobile-mirror.git"
   },
   "bugs": {
-    "url": "https://github.com/susirsusir/dsh-phone-mirror/issues"
+    "url": "https://github.com/susirsusir/dsh-mobile-mirror/issues"
   },
   "keywords": [
     "dsh",
@@ -55,6 +59,8 @@
     "adb",
     "scrcpy",
     "screen-mirror",
+    "mobile",
+    "remote-control",
     "agent"
   ]
 }
