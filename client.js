@@ -40,7 +40,7 @@ window.__ModuleLoader__.load({
     }
 
     const NS = 'phone-mirror'
-    const CLIENT_VERSION = '0.4.3'
+    const CLIENT_VERSION = '0.4.4'
     /** 侧栏面板 id：`main` 槽用 key、`sidebar.panellist` 槽用 id，两者同值才能联动。 */
     const PANEL_ID = 'phone-mirror'
 

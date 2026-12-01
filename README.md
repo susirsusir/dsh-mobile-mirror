@@ -23,6 +23,9 @@ A [DeepSeek Harness](https://github.com/deepseek-ai) plugin that puts an **Andro
 - DSH desktop profile（本插件不 import `@deepseek-ai/*`，用原生 JSON Schema 注册工具）。
 - `adb` 在 `PATH` 或 `ANDROID_HOME/platform-tools/adb`；`adb devices` 能看到设备（USB 调试或无线调试都行）。
 - Android 设备开启「USB 调试」；scrcpy server 以 `shell` 身份运行，**不需要 root**。
+- 小米/红米（MIUI、HyperOS）等部分 ROM 还需要在开发者选项里打开
+  **「USB 调试（安全设置）」**，否则 `adb shell input` 和 scrcpy control 都会被系统拒绝
+  （`INJECT_EVENTS`），表现是画面能看但点击、滑动没反应。
 
 ## 安装
 

@@ -3,6 +3,19 @@
 All notable changes to this project. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning is [SemVer](https://semver.org/).
 
+## [0.4.4] — 2026-12-01
+
+### Added
+- 输入权限探测：宿主用 `input keyevent 0`（无副作用的 KEYCODE_UNKNOWN）探测设备是否允许
+  shell 注入。MIUI/HyperOS 等 ROM 默认关闭「USB 调试（安全设置）」时，`input tap` 会抛
+  `SecurityException: ... requires INJECT_EVENTS`，scrcpy control 也会被系统丢掉，表现就是
+  “画面能看，但点击/滑动没反应”。
+- 新增 `GET /input/status`：返回 `{available, blocked, message}`。`/tap`、`/swipe`、`/key`
+  带 `space:"video"` 且探测到拒绝时返回 HTTP 412 `INPUT_FORBIDDEN`，页面顶部显示
+  “请到开发者选项打开 USB 调试（安全设置）”，不再是静默成功。
+- 被拒绝的结果只缓存 2 秒，用户改完设置后下一次点击会重新探测并立即恢复；允许的结果缓存
+  5 分钟，不拖慢正常输入。
+
 ## [0.4.3] — 2026-12-01
 
 ### Fixed
