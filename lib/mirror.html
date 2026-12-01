@@ -16,6 +16,7 @@
     --ok: #3ddc97;
     --warn: #ffb454;
     --error: #ff6b6b;
+    --accent: #4c8dff;
   }
   @media (prefers-color-scheme: light) {
     :root {
@@ -167,6 +168,52 @@
     max-width: 80vw;
   }
   #toast.show { opacity: 1; }
+  footer #nav { display: flex; gap: 6px; flex-wrap: wrap; }
+  footer button { padding: 3px 8px; font-size: 12px; }
+  body.embed #hint { display: none; }
+
+  #tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    padding: 8px 12px 0;
+  }
+  #tools select, #tools button {
+    font-size: 12px;
+    padding: 5px 8px;
+  }
+  #tools .tool.active {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  #wirelessPanel {
+    margin: 8px 12px 0;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    font-size: 12px;
+  }
+  #wirelessPanel[hidden] { display: none; }
+  #wirelessPanel input {
+    min-width: 0;
+    flex: 1 1 110px;
+    font-size: 12px;
+    padding: 5px 7px;
+  }
+  #wirelessStatus { flex: 1 1 100%; opacity: 0.72; }
+  #ime {
+    position: absolute;
+    left: -9999px;
+    top: 0;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+  }
 </style>
 </head>
 <body>
@@ -176,13 +223,35 @@
   <span id="status" class="chip">连接中…</span>
   <span class="spacer"></span>
   <button id="takeover" type="button" hidden>接管</button>
-  <button id="back" type="button">返回</button>
-  <button id="home" type="button">主页</button>
-  <button id="recents" type="button">任务</button>
   <button id="pin" type="button" hidden aria-pressed="false" title="置顶：浮在其他窗口上方">置顶</button>
   <button id="snapRight" type="button" hidden title="贴到屏幕右侧">贴右</button>
   <button id="fullscreen" type="button">全屏</button>
 </header>
+<div id="tools">
+  <select id="quality" title="画质">
+    <option value="smooth">流畅 540p</option>
+    <option value="balanced">均衡 720p</option>
+    <option value="sharp">清晰 1080p</option>
+    <option value="ultra">超清 1600p</option>
+  </select>
+  <button id="power" type="button" title="电源键">电源</button>
+  <button id="rotate" type="button" title="旋转屏幕">旋转</button>
+  <button id="notifications" type="button" title="下拉通知">通知</button>
+  <button id="volumeup" type="button" title="音量加">音量+</button>
+  <button id="volumedown" type="button" title="音量减">音量−</button>
+  <button id="keyboard" type="button" title="把键盘输入发到手机">键盘</button>
+  <button id="wireless" type="button" title="无线调试">无线</button>
+</div>
+<div id="wirelessPanel" hidden>
+  <input id="wirelessAddress" placeholder="手机 IP:端口" autocomplete="off">
+  <input id="wirelessCode" placeholder="6 位配对码" inputmode="numeric" autocomplete="one-time-code">
+  <button id="pairWireless" type="button">配对</button>
+  <button id="enableWireless" type="button">转无线</button>
+  <button id="disconnectWireless" type="button">断开</button>
+  <div id="wirelessStatus"></div>
+</div>
+<input id="ime" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="手机键盘输入">
+
 <div id="inputHint" hidden></div>
 <div id="runtimeHint" hidden>未检测到 WebView2 Runtime，当前是 Edge 降级窗口，置顶/贴右不可用。<a href="https://go.microsoft.com/fwlink/p/?LinkId=2124703" target="_blank" rel="noreferrer">安装 WebView2 Runtime</a></div>
 <main id="stage" class="empty">
@@ -190,7 +259,12 @@
   <div id="placeholder">正在连接设备…</div>
 </main>
 <footer>
-  <span>点击画面即点按手机</span>
+  <div id="nav">
+    <button id="back" type="button">返回</button>
+    <button id="home" type="button">主页</button>
+    <button id="recents" type="button">任务</button>
+  </div>
+  <span id="hint">点击/拖动/滚轮操作手机；键盘按钮可输入文字</span>
   <span id="owner">输入归属：你</span>
 </footer>
 <div id="toast"></div>
@@ -215,6 +289,13 @@
   const inputHint = document.getElementById('inputHint')
   const runtimeHint = document.getElementById('runtimeHint')
   const toastNode = document.getElementById('toast')
+  const qualitySelect = document.getElementById('quality')
+  const keyboardButton = document.getElementById('keyboard')
+  const wirelessPanel = document.getElementById('wirelessPanel')
+  const wirelessAddress = document.getElementById('wirelessAddress')
+  const wirelessCode = document.getElementById('wirelessCode')
+  const wirelessStatus = document.getElementById('wirelessStatus')
+  const ime = document.getElementById('ime')
 
   let devices = []
   const params = new URLSearchParams(location.search)
@@ -253,6 +334,10 @@
   let toastTimer = null
   let lastOwner = 'human'
   let pinned = false
+  let keyboardOn = false
+  let wheelAccum = { dx: 0, dy: 0 }
+  let wheelTimer = null
+  let lastMoveSentAt = 0
 
   const base = location.origin
 
@@ -540,7 +625,7 @@
     if (devices.length === 0) {
       const option = document.createElement('option')
       option.value = ''
-      option.textContent = '没有已连接的设备'
+      option.textContent = '无设备'
       deviceSelect.append(option)
       deviceSelect.disabled = true
       return
@@ -564,6 +649,7 @@
     history.replaceState(null, '', url)
     start()
     checkInputStatus()
+    void loadQuality()
   }
 
   async function loadDevices() {
@@ -580,7 +666,9 @@
           selectSerial(devices[0].serial)
         } else {
           setStatus('没有已连接的设备', 'warn')
+          stop()
           stage.classList.add('empty')
+          placeholder.textContent = '没有已连接的设备'
         }
       }
       renderDevices()
@@ -660,21 +748,37 @@
     }
   }
 
-  async function sendKey(key) {
-    if (serial === '') return
+  async function postJson(path, body) {
     try {
-      const response = await fetch(base + '/key', {
+      const response = await fetch(base + path, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ serial, key, space: 'video', actor: 'human' }),
+        body: JSON.stringify(body),
       })
       const data = await response.json().catch(() => ({}))
-      if (response.status === 409) toast('agent 正在操作手机，先点「接管」')
-      else if (response.status === 412 || data.error === 'INPUT_FORBIDDEN') showInputHint(data.message)
-      else if (response.ok) hideInputHint()
+      return { ok: response.ok, status: response.status, data }
     } catch {
-      toast('按键发送失败')
+      return { ok: false, status: 0, data: {} }
     }
+  }
+
+  async function sendKey(key) {
+    if (serial === '') return
+    const result = await postJson('/key', { serial, key, space: 'video', actor: 'human' })
+    if (result.status === 409) toast('agent 正在操作手机，先点「接管」')
+    else if (result.status === 412 || result.data.error === 'INPUT_FORBIDDEN') showInputHint(result.data.message)
+    else if (result.status === 501) toast('当前是截图兜底流，按键暂不可用')
+    else if (result.status === 503) toast(result.data.message || '设备未连接，操作没有发出去')
+    else if (result.ok) hideInputHint()
+  }
+
+  async function sendAction(action) {
+    if (serial === '') return
+    const result = await postJson('/action', { serial, action, space: 'video', actor: 'human' })
+    if (result.status === 409) toast('agent 正在操作手机，先点「接管」')
+    else if (result.status === 412 || result.data.error === 'INPUT_FORBIDDEN') showInputHint(result.data.message)
+    else if (result.status === 501) toast(result.data.message || '当前输入通道不支持该操作')
+    else if (result.status === 503) toast(result.data.message || '设备未连接，操作没有发出去')
   }
 
   function screenPoint(event) {
@@ -707,15 +811,31 @@
         refreshControl()
       } else if (response.status === 412 || data.error === 'INPUT_FORBIDDEN') {
         showInputHint(data.message)
+      } else if (response.status === 501) {
+        toast(data.message || '当前输入通道不支持该操作')
+      } else if (response.status === 503) {
+        toast(data.message || '设备未连接，操作没有发出去')
       } else if (response.ok) {
         hideInputHint()
       }
+      return { ok: response.ok, status: response.status, data }
     } catch {
       toast('操作发送失败')
+      return { ok: false, status: 0, data: {} }
     }
   }
 
   let gesture = null
+  let touchChain = Promise.resolve()
+
+  // 直接发 down/move/up，而不是等抬手后合成 tap/swipe：这样按住就是长按，
+  // 拖动过程也能实时到手机，低延迟通道才有意义。
+  // 串行发送，避免快速点击时 up 的请求先于 down 到达，把手机卡在按下状态。
+  function sendTouch(action, point) {
+    if (point === null || serial === '') return
+    const body = { action, nx: point.nx, ny: point.ny }
+    touchChain = touchChain.then(() => postInput('/touch', body)).catch(() => {})
+  }
 
   screenCanvas.addEventListener('pointerdown', (event) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return
@@ -726,13 +846,9 @@
     const point = screenPoint(event)
     if (point === null || serial === '') return
     event.preventDefault()
-    gesture = {
-      id: event.pointerId,
-      start: point,
-      last: point,
-      startedAt: performance.now(),
-      moved: false,
-    }
+    gesture = { id: event.pointerId, start: point, last: point, moved: false }
+    lastMoveSentAt = 0
+    sendTouch('down', point)
     try {
       screenCanvas.setPointerCapture(event.pointerId)
     } catch {
@@ -745,42 +861,180 @@
     const point = screenPoint(event)
     if (point === null) return
     gesture.last = point
-    if (Math.hypot(point.nx - gesture.start.nx, point.ny - gesture.start.ny) > 0.008) gesture.moved = true
+    if (Math.hypot(point.nx - gesture.start.nx, point.ny - gesture.start.ny) > 0.006) gesture.moved = true
+    if (!gesture.moved) return
+    const now = performance.now()
+    if (now - lastMoveSentAt < 16) return
+    lastMoveSentAt = now
+    sendTouch('move', point)
   })
 
   screenCanvas.addEventListener('pointerup', (event) => {
     if (gesture === null || event.pointerId !== gesture.id) return
     const point = screenPoint(event) ?? gesture.last
-    const elapsed = Math.round(performance.now() - gesture.startedAt)
-    const { start, moved } = gesture
     gesture = null
     try {
       screenCanvas.releasePointerCapture(event.pointerId)
     } catch {
       // ignore
     }
-    if (!moved) {
-      void postInput('/tap', { nx: point.nx, ny: point.ny })
-      return
-    }
-    void postInput('/swipe', {
-      x1: start.nx,
-      y1: start.ny,
-      x2: point.nx,
-      y2: point.ny,
-      durationMs: Math.max(120, Math.min(900, elapsed)),
-    })
+    sendTouch('up', point)
   })
 
   screenCanvas.addEventListener('pointercancel', () => {
+    if (gesture !== null) sendTouch('cancel', gesture.last)
     gesture = null
   })
 
-  deviceSelect.addEventListener('change', () => selectSerial(deviceSelect.value))
+  // 触摸板/鼠标滚轮：scrcpy 的 scroll 事件，位置取指针所在处。
+  screenCanvas.addEventListener('wheel', (event) => {
+    const point = screenPoint(event)
+    if (point === null || serial === '') return
+    event.preventDefault()
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1
+    wheelAccum.dx += (event.deltaX * unit) / 100
+    wheelAccum.dy += (event.deltaY * unit) / 100
+    wheelAccum.dx = Math.max(-16, Math.min(16, wheelAccum.dx))
+    wheelAccum.dy = Math.max(-16, Math.min(16, wheelAccum.dy))
+    if (wheelTimer !== null) return
+    wheelTimer = setTimeout(() => {
+      wheelTimer = null
+      const dx = wheelAccum.dx
+      const dy = wheelAccum.dy
+      wheelAccum = { dx: 0, dy: 0 }
+      void postInput('/scroll', { nx: point.nx, ny: point.ny, dx, dy })
+    }, 50)
+  }, { passive: false })
+
+  async function loadQuality() {
+    if (serial === '') return
+    try {
+      const response = await fetch(base + '/quality?serial=' + encodeURIComponent(serial), { cache: 'no-store' })
+      if (!response.ok) return
+      const data = await response.json()
+      if (typeof data.key === 'string') qualitySelect.value = data.key
+    } catch {
+      // 旧宿主没有 /quality，保持默认选项
+    }
+  }
+
+  async function changeQuality() {
+    if (serial === '') return
+    const key = qualitySelect.value
+    const result = await postJson('/quality', { serial, quality: key })
+    if (!result.ok) {
+      toast(result.data.message || '画质切换失败')
+      return
+    }
+    toast('画质已切换：' + (result.data.label || key))
+    // 服务端会换一条编码流；这里主动重连，避免等 socket 超时。
+    setTimeout(() => { if (serial !== '') start() }, 350)
+  }
+
+  function toggleKeyboard() {
+    keyboardOn = !keyboardOn
+    keyboardButton.classList.toggle('active', keyboardOn)
+    if (keyboardOn) {
+      ime.focus()
+      toast('键盘已连接到手机；再次点击「键盘」关闭')
+    } else {
+      ime.blur()
+      toast('键盘输入已关闭')
+    }
+  }
+
+  ime.addEventListener('input', () => {
+    const text = ime.value
+    ime.value = ''
+    if (text !== '') void postInput('/text', { text })
+  })
+
+  ime.addEventListener('keydown', (event) => {
+    const key = {
+      Enter: 'enter',
+      Backspace: 'del',
+      Escape: 'escape',
+      Tab: 'tab',
+      ArrowUp: 'up',
+      ArrowDown: 'down',
+      ArrowLeft: 'left',
+      ArrowRight: 'right',
+      Delete: 'del',
+    }[event.key]
+    if (key === undefined) return
+    event.preventDefault()
+    void sendKey(key)
+  })
+
+  async function openWireless() {
+    wirelessPanel.hidden = !wirelessPanel.hidden
+    if (wirelessPanel.hidden || serial === '') return
+    wirelessStatus.textContent = '正在读取手机 Wi-Fi…'
+    try {
+      const response = await fetch(base + '/wireless/status?serial=' + encodeURIComponent(serial), { cache: 'no-store' })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.message || 'HTTP ' + response.status)
+      wirelessAddress.value = data.suggestedAddress || ''
+      wirelessStatus.textContent = data.wifiAddress === ''
+        ? '手机未连接 Wi-Fi；先让手机和电脑在同一局域网。'
+        : '手机 Wi-Fi：' + data.wifiAddress + '，端口默认 5555。'
+    } catch (error) {
+      wirelessStatus.textContent = String(error.message || error)
+    }
+  }
+
+  async function pairWireless() {
+    const address = wirelessAddress.value.trim()
+    const code = wirelessCode.value.trim()
+    if (address === '' || code === '') {
+      wirelessStatus.textContent = '先填手机显示的 IP:端口 和 6 位配对码。'
+      return
+    }
+    wirelessStatus.textContent = '配对中…'
+    const result = await postJson('/wireless/pair', { serial, address, code })
+    wirelessStatus.textContent = result.ok ? '配对成功；点「转无线」建立连接。' : (result.data.message || '配对失败')
+  }
+
+  async function enableWireless() {
+    if (serial === '') return
+    wirelessStatus.textContent = '正在切换无线调试…（手机会短暂重启 adbd）'
+    const result = await postJson('/wireless/enable', { serial, port: 5555 })
+    if (!result.ok) {
+      wirelessStatus.textContent = result.data.message || '转无线失败'
+      return
+    }
+    wirelessAddress.value = result.data.address || wirelessAddress.value
+    wirelessStatus.textContent = '已连接：' + (result.data.address || '') + '；设备列表会在几秒内刷新。'
+    toast('已切换到无线：' + (result.data.address || ''))
+    setTimeout(() => { void loadDevices() }, 1200)
+  }
+
+  async function disconnectWireless() {
+    const address = wirelessAddress.value.trim() || serial
+    const result = await postJson('/wireless/disconnect', { serial, address })
+    wirelessStatus.textContent = result.ok ? '已断开 ' + address : (result.data.message || '断开失败')
+    setTimeout(() => { void loadDevices() }, 800)
+  }
+
+  deviceSelect.addEventListener('change', () => {
+    selectSerial(deviceSelect.value)
+    void loadQuality()
+  })
   takeoverButton.addEventListener('click', takeOver)
   document.getElementById('back').addEventListener('click', () => sendKey('back'))
   document.getElementById('home').addEventListener('click', () => sendKey('home'))
   document.getElementById('recents').addEventListener('click', () => sendKey('recents'))
+  document.getElementById('power').addEventListener('click', () => sendAction('power'))
+  document.getElementById('rotate').addEventListener('click', () => sendAction('rotate'))
+  document.getElementById('notifications').addEventListener('click', () => sendAction('notifications'))
+  document.getElementById('volumeup').addEventListener('click', () => sendKey('volumeup'))
+  document.getElementById('volumedown').addEventListener('click', () => sendKey('volumedown'))
+  keyboardButton.addEventListener('click', toggleKeyboard)
+  qualitySelect.addEventListener('change', changeQuality)
+  document.getElementById('wireless').addEventListener('click', openWireless)
+  document.getElementById('pairWireless').addEventListener('click', pairWireless)
+  document.getElementById('enableWireless').addEventListener('click', enableWireless)
+  document.getElementById('disconnectWireless').addEventListener('click', disconnectWireless)
   pinButton.addEventListener('click', togglePin)
   snapRightButton.addEventListener('click', snapToRight)
   document.getElementById('fullscreen').addEventListener('click', () => {
@@ -813,7 +1067,7 @@
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           kind: 'mirror-debug',
-          clientVersion: '0.6.0',
+          clientVersion: '0.7.0',
           serial,
           mode,
           href: location.href,
@@ -832,11 +1086,14 @@
 
   loadDevices().then(() => {
     renderDevices()
-    // 首个设备由 loadDevices 里的 selectSerial 启动；这里只补 URL 已带合法 serial 的情况
-    if (serial !== '' && controller === null && pngTimer === null) start()
+    // 首个设备由 loadDevices 里的 selectSerial 启动；URL 带的 serial 也必须在线才拉流，
+    // 否则设备拔掉后会一直卡在「连接中」并反复重连。
+    const online = devices.some((device) => device.serial === serial && device.state === 'device')
+    if (serial !== '' && online && controller === null && pngTimer === null) start()
   })
   refreshControl()
   checkInputStatus()
+  void loadQuality()
   renderPin()
 })()
 </script>

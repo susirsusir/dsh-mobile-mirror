@@ -7,7 +7,7 @@ A [DeepSeek Harness](https://github.com/deepseek-ai) plugin that puts an **Andro
 
 ![a real frame pulled from the video stream](docs/media/frame.png)
 
-> Status: `0.6.0`, Android only, verified on Android 11 (SDK 30). Host side needs `adb` (Android platform-tools). Nothing here needs root. The native window supports macOS and Windows; Linux currently uses the `/mirror` page in a browser (the page itself is platform-neutral).
+> Status: `0.7.0`, Android only, verified on Android 11 (SDK 30). Host side needs `adb` (Android platform-tools). Nothing here needs root. The native window supports macOS and Windows; Linux currently uses the `/mirror` page in a browser (the page itself is platform-neutral).
 
 ## 它解决什么
 
@@ -22,6 +22,7 @@ A [DeepSeek Harness](https://github.com/deepseek-ai) plugin that puts an **Andro
 
 - DSH desktop profile（本插件不 import `@deepseek-ai/*`，用原生 JSON Schema 注册工具）。
 - `adb` 在 `PATH`，或 `ANDROID_HOME` / `ANDROID_SDK_ROOT` 下的 `platform-tools/adb`；`adb devices` 能看到设备（USB 调试或无线调试都行）。
+  系统里完全没有 adb 时，插件会从 `dl.google.com` 下载官方 platform-tools 到 `~/.dsh/phone-mirror/platform-tools`（首次需联网）。
   Windows 上也会自动找 `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`。
 - Android 设备开启「USB 调试」；scrcpy server 以 `shell` 身份运行，**不需要 root**。
 - 小米/红米（MIUI、HyperOS）等部分 ROM 还需要在开发者选项里打开
@@ -49,10 +50,14 @@ ARM64 目前走 AnyCPU + arm64 loader，尚未在 Windows on ARM 实机验证。
 
    | 键 | 默认 | 说明 |
    | --- | --- | --- |
-   | `adbPath` | `''` | 留空则依次找 `ANDROID_HOME`、`~/Library/Android/sdk/platform-tools/adb`、`PATH` |
+   | `adbPath` | `''` | 留空则依次找 `ANDROID_HOME`、`~/Library/Android/sdk/platform-tools/adb`、`PATH`；都没有时自动下载 |
    | `port` | `7799` | 面板取帧用的本地端口，改这里要同步改 `client.js` 的 `DEFAULT_PORT` |
    | `frameIntervalMs` | `200` | 相邻两帧的最小间隔 |
    | `defaultSerial` | `''` | 工具不传 `serial` 时用的设备 |
+
+## 设备兼容
+
+各品牌需要打开的开发者选项、无线调试步骤和排查顺序见 [docs/DEVICES.md](docs/DEVICES.md)。
 
 ## 界面
 
@@ -74,6 +79,10 @@ ARM64 目前走 AnyCPU + arm64 loader，尚未在 Windows on ARM 实机验证。
 窗口默认是普通层级（**不置顶**），可以拖到屏幕任意位置、缩放，位置会记住；关闭窗口即停止拉流，
 DSH 退出时窗口一起关闭。窗口内仍是 `/mirror` 页面，设备切换、返回/主页/任务、点击/拖拽和
 输入归属都复用；输入走 scrcpy control 通道，点击和滑动是毫秒级响应。
+
+画面下方有一排工具：画质（流畅/均衡/清晰/超清）、电源、旋转、通知、音量、键盘、无线。
+鼠标滚轮映射为手机滚动，键盘按钮可输入文字；无线面板支持 Android 11+ 配对码和旧版
+`adb tcpip 5555`。
 
 窗口页还有两个控件：**「置顶」** 把窗口浮到普通窗口之上（再点一次取消，默认关），
 **「贴右」** 把窗口移到屏幕可见区域右侧。DSH 和手机窗并排时如果互相遮挡，用「置顶」

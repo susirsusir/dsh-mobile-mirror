@@ -2,12 +2,13 @@
 
 这个项目同时有 **DSH 插件包**、**GitHub Release 资产** 和 **npm 包** 三条发布出口。一次发版要把三处对齐；插件市场的条目已经存在时，不需要每次改 PR。
 
-当前版本 **0.5.1**，仓库 `susirsusir/dsh-mobile-mirror`，npm 包 `dsh-mobile-mirror`。
+当前版本 **0.7.0**，仓库 `susirsusir/dsh-mobile-mirror`，npm 包 `dsh-mobile-mirror`。
 
 ```text
 改代码 / 文档
   → 更新 CHANGELOG
   → 抬版本号（package.json / client.js / lib/mirror.html / README）
+  → npm run test:protocol
   → npm run selftest
   → npm pack 并记下 sha256
   → commit + annotated tag
@@ -89,7 +90,7 @@ npm run selftest
 输出末尾必须是：
 
 ```text
-selftest passed: 29 checks
+selftest passed: 40 checks
 ```
 
 **本项目没有 `canary`。** 这个插件不往 DSH 会话里写事件，`canary` 那套“扫描会话日志”在这里不适用；不要为了对齐别的项目临时造一个。如果以后新增了写会话事件的功能，再补。
@@ -323,7 +324,8 @@ awesome-dsh-plugin/data/plugins/susirsusir__dsh-mobile-mirror.yml
 [ ] CHANGELOG 的 Unreleased 已改成目标版本，并补新的 Unreleased
 [ ] package.json / client.js / lib/mirror.html / README 的版本号一致
 [ ] files 包含 vendor、assets、scripts 和本次新增素材
-[ ] npm run selftest 全绿（当前 29 项）
+[ ] npm run test:protocol 全绿
+[ ] npm run selftest 全绿（当前 40 项）
 [ ] npm pack 后 tar -tzf 确认关键文件都在
 [ ] 记下 tarball 大小与 sha256
 [ ] commit（Conventional Commits，带 scope）

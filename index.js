@@ -20,6 +20,7 @@ import {
   findNodes,
   currentWindow,
   dumpUiTree,
+  ensureAdb,
   listDevices,
   resolveAdb,
   sendKey,
@@ -169,19 +170,23 @@ export function apply(ctx, config) {
   ctx.effect(() => {
     let disposed = false
     let handle
-    startPanelServer(state).then(
-      (started) => {
+    void (async () => {
+      try {
+        // 系统里没有 adb 时自动下载官方 platform-tools；失败就退回 PATH 里的 adb。
+        const adb = await ensureAdb(config?.adbPath ?? '', { log: (message) => ctx.logger?.info?.(message) })
+        if (disposed) return
+        state.adb = adb
+        const started = await startPanelServer(state)
         handle = started
         if (disposed) {
           void started.close()
           return
         }
-        ctx.logger?.info?.(`[phone-mirror] panel bridge listening on http://127.0.0.1:${started.port}`)
-      },
-      (error) => {
+        ctx.logger?.info?.(`[phone-mirror] panel bridge listening on http://127.0.0.1:${started.port} (adb: ${adb})`)
+      } catch (error) {
         ctx.logger?.warn?.(`[phone-mirror] panel bridge unavailable (${error?.message ?? error}); tools still work`)
-      },
-    )
+      }
+    })()
     return () => {
       disposed = true
       windows.closeAll()

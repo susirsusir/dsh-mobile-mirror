@@ -1,6 +1,6 @@
 {
   "name": "dsh-mobile-mirror",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "type": "module",
   "description": "DSH plugin: mirror and drive an Android phone in a native window or inside the chat, with UI-tree tools and a human/agent input lease",
   "license": "MIT",
@@ -30,7 +30,8 @@
   ],
   "scripts": {
     "selftest": "node scripts/selftest.mjs",
-    "build:windows": "node scripts/build-windows-helper.mjs"
+    "build:windows": "node scripts/build-windows-helper.mjs",
+    "test:protocol": "node scripts/protocol-selftest.mjs"
   },
   "dsh": {
     "bundle": {

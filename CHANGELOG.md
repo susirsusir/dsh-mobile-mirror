@@ -3,6 +3,28 @@
 All notable changes to this project. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning is [SemVer](https://semver.org/).
 
+## [0.7.0] — 2026-12-01
+
+### Added
+- 完整输入通道：滚动、长按、键盘输入、文本/剪贴板、电源、旋转、通知栏、音量键；
+  `/mirror` 指针事件改为按下/移动/抬起实时上报，长按和拖动不再依赖一次 click。
+- 画质预设：流畅 540p/4Mbps、均衡 720p/8Mbps、清晰 1080p/12Mbps、超清 1600p/20Mbps，
+  `GET/POST /quality` 可读写，切换后自动重连。
+- 无线调试：`GET /wireless/status`，`POST /wireless/enable|pair|connect|disconnect`，
+  支持 Android 11+ 配对码和旧版 `adb tcpip 5555`。
+- 自动准备 adb：系统没有 adb 时下载官方 platform-tools 到 `~/.dsh/phone-mirror/platform-tools`；
+  `GET /input/status` 的权限探测仍保留。
+- `docs/DEVICES.md`：小米/OPPO/vivo/华为/三星/魅族等品牌需要打开的开发者选项、无线步骤和排查顺序。
+
+### Changed
+- 启动时先 `ensureAdb()` 再启动面板桥；下载失败退回 PATH 里的 adb。
+- 设备未连接或 adb 不可用时返回 503，不再落到 500。
+- `npm run test:protocol`：校验 scrcpy 1.25 的 touch/key/scroll/text/clipboard/power 字节布局。
+
+### Known limitations
+- 0.7.0 的输入/画质/无线路径尚未在真机上完整回归（本次开发时设备已断开）；协议字节和路由已做离线校验。
+- 无线调试受 ROM 与局域网 AP 隔离影响；部分品牌仍需「USB 调试（安全设置）」。
+
 ## [0.6.0] — 2026-12-01
 
 ### Added
