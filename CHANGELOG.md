@@ -3,6 +3,22 @@
 All notable changes to this project. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning is [SemVer](https://semver.org/).
 
+## [0.4.3] — 2026-12-01
+
+### Fixed
+- 画面里的点击坐标错了：`/mirror` 的 canvas 是视频尺寸（328×720），页面却把视频像素
+  直接发给 `/tap`，`adb input tap` 按设备像素（1080×2400）解释，于是点击落在左上角附近，
+  经常“点了没反应”。现在页面发归一化坐标，宿主按视频尺寸走 scrcpy，回退 adb 时再按
+  `wm size` 换算成设备像素。
+- 画面只绑了 `click`，没有拖拽手势，滑动手机没有任何反应。现在改成 Pointer Events：
+  按下/移动/抬起，短按算点击，拖动算滑动（时长按实际手势夹到 120–900ms）。
+
+### Added
+- 原生窗口和 `/mirror` 的输入改走 scrcpy control 通道：`control=true` 后在同一
+  `localabstract:scrcpy` 上开第二条 socket，直接发触摸/按键消息，不再为每次点击启动
+  一个 `adb shell input` 进程。点击请求从 ~600ms 降到 ~10ms，滑动可以在手指抬起前
+  就开始注入。scrcpy 不可用时自动回退到 adb `input`，坐标仍按设备尺寸换算。
+
 ## [0.4.2] — 2026-12-01
 
 ### Fixed

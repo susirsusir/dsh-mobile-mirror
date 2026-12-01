@@ -162,5 +162,5 @@ DSH 页面如果是 `https://`，浏览器会拦掉 `http://127.0.0.1` 的图片
 2. ~~**M3 断言与会话锁**~~（0.2.0 已完成）。
 3. **M2 通道迁移**：`ctx.connection` 精确路由替换 localhost http，解决 https mixed content；顺带支持多窗口/多设备。
 4. **M4 录屏与回放**：把一段操作存成 webm，供 review。
-5. **M5 scrcpy control 通道**：现在 `control=false`，输入走 `adb shell input`；打开 scrcpy 的 control socket 后可以支持多点触控、拖拽、物理键透传，延迟更低。
+5. **M5 scrcpy control 通道**（0.4.3 已实现）：`control=true`，视频连上后在同一 `localabstract:scrcpy` 上开第二条 socket 发触摸/按键消息；`/tap`、`/swipe`、`/key` 带 `space:"video"` 时走控制通道，scrcpy 不可用时回退 `adb shell input`。
 6. **iOS**：另一条路（WebDriverAgent 需要开发者签名，7 天重签；`pymobiledevice3` 在 iOS 17+ 需要 Developer Mode + `tunneld`），成本约 Android 的 5–10 倍。

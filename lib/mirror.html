@@ -101,6 +101,8 @@
     width: auto;
     height: auto;
     cursor: crosshair;
+    touch-action: none;
+    user-select: none;
   }
   main.empty #screen { display: none; }
   /* 原生窗口模式：标题栏已经有「手机镜像」，页面里不再重复，也不显示无效的全屏按钮。 */
@@ -610,7 +612,7 @@
       const response = await fetch(base + '/key', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ serial, key, actor: 'human' }),
+        body: JSON.stringify({ serial, key, space: 'video', actor: 'human' }),
       })
       if (response.status === 409) toast('agent 正在操作手机，先点「接管」')
     } catch {
@@ -628,32 +630,88 @@
     const left = rect.left + (rect.width - width) / 2
     const top = rect.top + (rect.height - height) / 2
     if (event.clientX < left || event.clientX > left + width || event.clientY < top || event.clientY > top + height) return null
+    // 发归一化坐标：宿主按视频尺寸走 scrcpy，回退 adb 时再按设备尺寸换算。
     return {
-      x: Math.round(((event.clientX - left) / width) * screenCanvas.width),
-      y: Math.round(((event.clientY - top) / height) * screenCanvas.height),
+      nx: (event.clientX - left) / width,
+      ny: (event.clientY - top) / height,
     }
   }
 
-  screenCanvas.addEventListener('click', async (event) => {
-    if (lastOwner === 'agent') {
-      toast('agent 正在操作手机，先点「接管」')
-      return
-    }
-    const point = screenPoint(event)
-    if (point === null || serial === '') return
+  async function postInput(path, body) {
     try {
-      const response = await fetch(base + '/tap', {
+      const response = await fetch(base + path, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ serial, x: point.x, y: point.y, actor: 'human' }),
+        body: JSON.stringify({ serial, space: 'video', actor: 'human', ...body }),
       })
       if (response.status === 409) {
         toast('agent 正在操作手机，先点「接管」')
         refreshControl()
       }
     } catch {
-      toast('点击发送失败')
+      toast('操作发送失败')
     }
+  }
+
+  let gesture = null
+
+  screenCanvas.addEventListener('pointerdown', (event) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return
+    if (lastOwner === 'agent') {
+      toast('agent 正在操作手机，先点「接管」')
+      return
+    }
+    const point = screenPoint(event)
+    if (point === null || serial === '') return
+    event.preventDefault()
+    gesture = {
+      id: event.pointerId,
+      start: point,
+      last: point,
+      startedAt: performance.now(),
+      moved: false,
+    }
+    try {
+      screenCanvas.setPointerCapture(event.pointerId)
+    } catch {
+      // 某些 WebView 不支持捕获，pointerup 仍会到达 canvas。
+    }
+  })
+
+  screenCanvas.addEventListener('pointermove', (event) => {
+    if (gesture === null || event.pointerId !== gesture.id) return
+    const point = screenPoint(event)
+    if (point === null) return
+    gesture.last = point
+    if (Math.hypot(point.nx - gesture.start.nx, point.ny - gesture.start.ny) > 0.008) gesture.moved = true
+  })
+
+  screenCanvas.addEventListener('pointerup', (event) => {
+    if (gesture === null || event.pointerId !== gesture.id) return
+    const point = screenPoint(event) ?? gesture.last
+    const elapsed = Math.round(performance.now() - gesture.startedAt)
+    const { start, moved } = gesture
+    gesture = null
+    try {
+      screenCanvas.releasePointerCapture(event.pointerId)
+    } catch {
+      // ignore
+    }
+    if (!moved) {
+      void postInput('/tap', { nx: point.nx, ny: point.ny })
+      return
+    }
+    void postInput('/swipe', {
+      x1: start.nx,
+      y1: start.ny,
+      x2: point.nx,
+      y2: point.ny,
+      durationMs: Math.max(120, Math.min(900, elapsed)),
+    })
+  })
+
+  screenCanvas.addEventListener('pointercancel', () => {
+    gesture = null
   })
 
   deviceSelect.addEventListener('change', () => selectSerial(deviceSelect.value))
@@ -693,7 +751,7 @@
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           kind: 'mirror-debug',
-          clientVersion: '0.4.2',
+          clientVersion: '0.4.3',
           serial,
           mode,
           href: location.href,
