@@ -130,6 +130,7 @@ export function apply(ctx, config) {
     log: (message) => ctx.logger?.info?.(message),
   })
   state.openWindow = (serial, url) => windows.open(serial, url)
+  state.windowManager = windows
 
   // 客户端插件清单（只读诊断）：侧栏入口消失时先看这里，确认 host 到底有没有把本插件编进 graph。
   try {

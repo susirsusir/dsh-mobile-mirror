@@ -7,6 +7,8 @@
  *   2. frameFile     窗口位置/大小（NSStringFromRect 文本，便于下次恢复）
  *   3. focusFile     宿主写这个文件表示「把已有窗口提到前面」
  *   4. heartbeatFile 宿主每 5s touch 一次；超过 30s 没更新就认为 DSH 已退出
+ *   5. pinFile       内容为 1 时窗口浮到普通窗口之上（level 3），0 恢复普通层级
+ *   6. rightFile     内容变化时把窗口贴到屏幕右侧（贴右按钮）
  */
 
 ObjC.import('Cocoa')
@@ -34,6 +36,8 @@ function run(argv) {
   var frameFile = argv[1]
   var focusFile = argv[2]
   var heartbeatFile = argv[3]
+  var pinFile = argv[4]
+  var rightFile = argv[5]
 
   var app = $.NSApplication.sharedApplication
   // 不占 Dock，不抢菜单栏；窗口本身仍然是普通层级。
@@ -57,7 +61,8 @@ function run(argv) {
   window.setTitle('手机镜像')
   window.setReleasedWhenClosed(false)
   window.setMinSize($.NSMakeSize(300, 480))
-  window.setLevel(0)
+  var lastPinned = readText(pinFile).trim() === '1'
+  window.setLevel(lastPinned ? 3 : 0)
 
   var saved = readText(frameFile)
   var restored = false
@@ -80,6 +85,7 @@ function run(argv) {
   var startedAt = Date.now() / 1000
   var lastFrame = ObjC.unwrap($.NSStringFromRect(window.frame))
   var lastFocus = modificationTime(focusFile)
+  var lastRight = readText(rightFile)
   var closed = false
 
   function shutdown() {
@@ -105,6 +111,36 @@ function run(argv) {
     var focus = modificationTime(focusFile)
     if (focus > lastFocus) {
       lastFocus = focus
+      window.makeKeyAndOrderFront(null)
+      app.activateIgnoringOtherApps(true)
+    }
+
+    // 置顶开关：普通层级 0 与浮动层级 3 之间切换，默认关。
+    var pinned = readText(pinFile).trim() === '1'
+    if (pinned !== lastPinned) {
+      lastPinned = pinned
+      window.setLevel(pinned ? 3 : 0)
+      if (pinned) {
+        window.makeKeyAndOrderFront(null)
+        app.activateIgnoringOtherApps(true)
+      }
+    }
+
+    // 贴右：把窗口右上角对齐到屏幕可见区域右侧留 12pt，纵向越界时拉回来。
+    var rightToken = readText(rightFile)
+    if (rightToken !== lastRight) {
+      lastRight = rightToken
+      var visible = $.NSScreen.mainScreen.visibleFrame
+      var current = window.frame
+      var currentWidth = current.size.width
+      var currentHeight = current.size.height
+      var targetX = $.NSMaxX(visible) - currentWidth - 12
+      var targetY = current.origin.y
+      var minY = $.NSMinY(visible)
+      var maxY = $.NSMaxY(visible) - currentHeight
+      if (targetY < minY) targetY = minY
+      if (targetY > maxY) targetY = maxY
+      window.setFrameDisplay($.NSMakeRect(targetX, targetY, currentWidth, currentHeight), true)
       window.makeKeyAndOrderFront(null)
       app.activateIgnoringOtherApps(true)
     }
