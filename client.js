@@ -18,6 +18,7 @@ window.__ModuleLoader__.load({
     const STREAM_MAGIC = 'DSPM1\n'
 
     const NS = 'phone-mirror'
+    const CLIENT_VERSION = '0.2.3'
 
     const en = {
       'panel.title': 'Phone mirror',
@@ -244,6 +245,52 @@ window.__ModuleLoader__.load({
       const [snapshot, setSnapshot] = useState(mirrorStore.get())
       useEffect(() => mirrorStore.subscribe(setSnapshot), [])
       return snapshot
+    }
+
+
+    /**
+     * 入口的定位壳：优先贴住会话标题左侧的空位（`[data-conversation-header-leading]`），
+     * 拿不到就退回窗口左上角。用 fixed 定位而不是占据那个 slot，是因为 slot 在部分
+     * 视图（抽屉/无会话/旧版本）里根本不存在，入口会跟着一起消失。
+     */
+    function MirrorEntryHost() {
+      const [seat, setSeat] = useState(null)
+
+      useEffect(() => {
+        const measure = () => {
+          const element = typeof document !== 'undefined'
+            ? document.querySelector('[data-conversation-header-leading]')
+            : null
+          if (element === null) {
+            setSeat((current) => (current === null ? current : null))
+            return
+          }
+          const rect = element.getBoundingClientRect()
+          if (rect.width === 0 && rect.height === 0 && rect.left === 0 && rect.top === 0) {
+            setSeat((current) => (current === null ? current : null))
+            return
+          }
+          setSeat((current) => {
+            const next = { left: Math.round(rect.left), top: Math.round(rect.top) }
+            if (current !== null && current.left === next.left && current.top === next.top) return current
+            return next
+          })
+        }
+        measure()
+        if (typeof window !== 'undefined') window.addEventListener('resize', measure)
+        const timer = setInterval(measure, 1200)
+        return () => {
+          if (typeof window !== 'undefined') window.removeEventListener('resize', measure)
+          clearInterval(timer)
+        }
+      }, [])
+
+      // 拿不到座位时贴左上角，但要避开 macOS 的红绿灯按钮
+      const style = seat === null
+        ? { position: 'fixed', left: 88, top: 8, zIndex: 9998 }
+        : { position: 'fixed', left: seat.left, top: seat.top + 2, zIndex: 9998 }
+
+      return h('div', { style, 'data-phone-mirror-entry-host': '' }, h(PhoneMirrorEntry, {}))
     }
 
     /**
@@ -995,20 +1042,49 @@ window.__ModuleLoader__.load({
           const bound = ctx.locale.bind(NS)
           translate = (key, params) => bound(key, params)
         }
+        const report = { version: CLIENT_VERSION, href: '', slots: [], errors: [] }
+        if (typeof window !== 'undefined') report.href = String(window.location?.href ?? '')
+        const beacon = () => {
+          // 打到 Host 的 /client-log：排查「插件到底加载了没有」不用开 devtools
+          try {
+            void fetch(`http://127.0.0.1:${DEFAULT_PORT}/client-log`, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify(report),
+            }).catch(() => {})
+          } catch { /* 打点失败无所谓 */ }
+        }
+
         // 槽位在不同 DSH 版本里可能增减：注册失败只降级，不要把整个插件拖死
         const mount = (slot, id, order, Component) => {
+          const entry = { slot, id, mounted: false, registered: false, error: null }
+          report.slots.push(entry)
           try {
-            ctx.slots.inject(slot, () =>
-              ctx.slots.register({ name: slot, id, order, locale: NS }, Component),
-            )
+            ctx.slots.inject(slot, () => {
+              entry.mounted = true
+              try {
+                const dispose = ctx.slots.register({ name: slot, id, order, locale: NS }, Component)
+                entry.registered = true
+                beacon()
+                return dispose
+              } catch (error) {
+                entry.error = String(error?.message ?? error)
+                console.warn(`[phone-mirror] slot ${slot} register failed:`, error)
+                beacon()
+                return undefined
+              }
+            })
           } catch (error) {
-            console.warn(`[phone-mirror] slot ${slot} unavailable:`, error?.message ?? error)
+            entry.error = String(error?.message ?? error)
+            console.warn(`[phone-mirror] slot ${slot} inject failed:`, error)
+            beacon()
           }
         }
 
         mount('shell.overlay', 'phone-mirror', 40, PhoneMirrorPanel)
-        // 左上角常驻入口：会话标题前面那个 📱 按钮（conversation.header.leading 不传 props）
-        mount('conversation.header.leading', 'phone-mirror-entry', 10, PhoneMirrorEntry)
+        setTimeout(beacon, 1500)
+        // 左上角常驻入口：贴住会话标题左侧的座位，拿不到座位就贴窗口左上角
+        mount('shell.overlay', 'phone-mirror-entry', 41, MirrorEntryHost)
       },
     }
   },

@@ -15,12 +15,15 @@
 
 | slot | 位置 | 作用 |
 | --- | --- | --- |
-| `conversation.header.leading` | 会话标题左侧（左上角） | 📱 入口 + 设备管理浮层 |
-| `shell.overlay` | 全局浮层 | 镜像窗口本身（可拖动、收起、关闭） |
+| `shell.overlay`（id `phone-mirror-entry`） | `position: fixed` 贴在会话标题左侧座位上 | 📱 入口 + 设备管理浮层 |
+| `shell.overlay`（id `phone-mirror`） | 右下角浮动窗口 | 镜像窗口本身（可拖动、收起、关闭） |
 
-`shell.leading` 看着更像"左上角"，但它只在 `drawer` 模式或 darwin 折叠侧栏时挂载，
-侧栏展开时根本不渲染，不能做常驻入口。`conversation.header.leading` 的契约是
-`kind: 'single'`、`scope: 'root'`、不传 props，正好是"会话标题前的一块全局导航"。
+入口**没有**注册进 `conversation.header.leading`：契约上它确实是"会话标题前的一块
+全局导航"（`kind: 'single'`、`scope: 'root'`、不传 props），但实测这版渲染里那个位置
+不会出现，注册进去等于把按钮藏起来。现在改成自己测量
+`[data-conversation-header-leading]` 的 `getBoundingClientRect()` 再 `position: fixed`
+贴上去，拿不到座位就退回窗口左上角。`shell.leading` 也不行——它只在 `drawer` 模式或
+darwin 折叠侧栏时挂载。
 
 镜像窗口的 `–` 只把窗口收成标题条（`collapsed`），`×` 才真正隐藏（`mirrorOpen=false`）；
 两者都不影响 Host 侧的采集——没有订阅者时 `createVideoHub` 会在 3 秒后自己停下。

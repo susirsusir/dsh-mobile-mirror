@@ -3,6 +3,20 @@
 All notable changes to this project. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning is [SemVer](https://semver.org/).
 
+## [0.2.3] — 2026-12-01
+
+### Fixed
+- **The top-left entry did not show up.** It was registered into
+  `conversation.header.leading`, which this build renders only in some views; the entry
+  vanished with it. The button now renders from `shell.overlay` and positions itself over
+  the header's leading seat (`[data-conversation-header-leading]`), falling back to the
+  window's top-left corner when that seat is absent.
+
+### Added
+- `POST /client-log` / `GET /client-log` on the bridge: the client half reports its
+  version and slot-registration outcome once on load, so "is the plugin loaded at all?"
+  can be answered with `curl 127.0.0.1:7799/client-log` instead of opening devtools.
+
 ## [0.2.2] — 2026-12-01
 
 ### Added
