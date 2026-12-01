@@ -18,7 +18,7 @@ window.__ModuleLoader__.load({
     const STREAM_MAGIC = 'DSPM1\n'
 
     const NS = 'phone-mirror'
-    const CLIENT_VERSION = '0.3.3'
+    const CLIENT_VERSION = '0.3.4'
     /** 侧栏面板 id：`main` 槽用 key、`sidebar.panellist` 槽用 id，两者同值才能联动。 */
     const PANEL_ID = 'phone-mirror'
 
@@ -48,6 +48,7 @@ window.__ModuleLoader__.load({
       'panel.unlockHint': 'Let the agent borrow control again',
       'panel.close': 'Close',
       'panel.expandBar': 'Expand',
+      'panel.reset': 'Double-click the title bar to reset the position',
       'entry.title': 'Phone mirror',
       'entry.manage': 'Devices',
       'entry.refresh': 'Refresh',
@@ -107,6 +108,7 @@ window.__ModuleLoader__.load({
       'panel.unlock': '解除',
       'panel.lockHint': '锁住手机，agent 连借操作权都借不到',
       'panel.unlockHint': '允许 agent 重新借用操作权',
+      'panel.reset': '双击标题栏回到右下角',
       'page.title': '手机镜像',
       'page.devices': '设备',
       'page.refresh': '刷新',
@@ -322,6 +324,7 @@ window.__ModuleLoader__.load({
 
       const canvasRef = useRef(null)
       const imgRef = useRef(null)
+      const panelRef = useRef(null)
       const dragRef = useRef(null)
       const abortRef = useRef(null)
 
@@ -457,8 +460,16 @@ window.__ModuleLoader__.load({
           if (canvas === null || canvas.width === 0) return
           const rect = canvas.getBoundingClientRect()
           if (rect.width === 0 || rect.height === 0) return
-          const x = Math.round(((event.clientX - rect.left) / rect.width) * canvas.width)
-          const y = Math.round(((event.clientY - rect.top) / rect.height) * canvas.height)
+          // 小窗口里 canvas 用 object-fit: contain 做了上下/左右留白，
+          // 命中点要按"实际画出来的内容区"反算，不能直接用 canvas 盒子。
+          const scale = Math.min(rect.width / canvas.width, rect.height / canvas.height)
+          const contentWidth = canvas.width * scale
+          const contentHeight = canvas.height * scale
+          const left = rect.left + (rect.width - contentWidth) / 2
+          const top = rect.top + (rect.height - contentHeight) / 2
+          if (event.clientX < left || event.clientX > left + contentWidth || event.clientY < top || event.clientY > top + contentHeight) return
+          const x = Math.round(((event.clientX - left) / contentWidth) * canvas.width)
+          const y = Math.round(((event.clientY - top) / contentHeight) * canvas.height)
           if (owner === 'agent') {
             // agent 正在操作，人的点击先不抢：要么点「接管」，要么等租约到期
             setProblem(t('panel.agentBusy', { secs: Math.ceil(leaseMs / 1000) }))
@@ -506,12 +517,19 @@ window.__ModuleLoader__.load({
         (event) => {
           // 头部的按钮/下拉是可点的，别被拖拽抢走 pointer capture
           if (event.target?.closest?.('button, select, input')) return
+          const rect = panelRef.current?.getBoundingClientRect()
+          if (rect === undefined || rect.width === 0) return
           dragRef.current = {
             pointerId: event.pointerId,
             startX: event.clientX,
             startY: event.clientY,
-            baseX: offset.x,
-            baseY: offset.y,
+            left: rect.left,
+            top: rect.top,
+            width: rect.width,
+            height: rect.height,
+            // offset 为 0 时浮窗的落点（右下角锚定），拖拽时用它反推 translate。
+            originLeft: rect.left - offset.x,
+            originTop: rect.top - offset.y,
           }
           event.currentTarget.setPointerCapture?.(event.pointerId)
         },
@@ -521,12 +539,13 @@ window.__ModuleLoader__.load({
       const onHeaderPointerMove = useCallback((event) => {
         const drag = dragRef.current
         if (drag === null || drag.pointerId !== event.pointerId) return
-        const maxX = window.innerWidth - 120
-        const maxY = window.innerHeight - 80
-        setOffset({
-          x: Math.min(maxX, Math.max(-maxX, drag.baseX + (event.clientX - drag.startX))),
-          y: Math.min(maxY, Math.max(-maxY, drag.baseY + (event.clientY - drag.startY))),
-        })
+        // 夹紧的是浮窗的四条边，不是鼠标位移：保证整窗始终留在视口内。
+        // 旧实现按 innerWidth-120 算，允许把大半个窗拖出屏幕，右侧就被裁掉了。
+        const maxLeft = Math.max(8, window.innerWidth - drag.width - 8)
+        const maxTop = Math.max(8, window.innerHeight - drag.height - 8)
+        const left = Math.min(maxLeft, Math.max(8, drag.left + (event.clientX - drag.startX)))
+        const top = Math.min(maxTop, Math.max(8, drag.top + (event.clientY - drag.startY)))
+        setOffset({ x: left - drag.originLeft, y: top - drag.originTop })
       }, [])
 
       const onHeaderPointerUp = useCallback((event) => {
@@ -534,6 +553,27 @@ window.__ModuleLoader__.load({
         dragRef.current = null
         event.currentTarget.releasePointerCapture?.(event.pointerId)
       }, [])
+
+      /** 视口变小时把浮窗拉回可视区，避免上一次拖到的位置留在屏幕外。 */
+      useEffect(() => {
+        if (!open) return undefined
+        const fitIntoView = () => {
+          const node = panelRef.current
+          if (node === null) return
+          const rect = node.getBoundingClientRect()
+          if (rect.width === 0) return
+          const maxLeft = Math.max(8, window.innerWidth - rect.width - 8)
+          const maxTop = Math.max(8, window.innerHeight - rect.height - 8)
+          const left = Math.min(maxLeft, Math.max(8, rect.left))
+          const top = Math.min(maxTop, Math.max(8, rect.top))
+          if (left !== rect.left || top !== rect.top) {
+            setOffset((current) => ({ x: current.x + (left - rect.left), y: current.y + (top - rect.top) }))
+          }
+        }
+        fitIntoView()
+        window.addEventListener('resize', fitIntoView)
+        return () => window.removeEventListener('resize', fitIntoView)
+      }, [open, collapsed])
 
       /** 真人硬开关：锁上之后 agent 连借操作权都借不到。 */
       const toggleLock = useCallback(async () => {
@@ -561,6 +601,8 @@ window.__ModuleLoader__.load({
           onPointerDown: onHeaderPointerDown,
           onPointerMove: onHeaderPointerMove,
           onPointerUp: onHeaderPointerUp,
+          onDoubleClick: () => setOffset({ x: 0, y: 0 }),
+          title: t('panel.reset'),
           style: {
             display: 'flex',
             alignItems: 'center',
@@ -628,24 +670,24 @@ window.__ModuleLoader__.load({
       if (!insecure && mode === 'png') {
         screen = h(
           'div',
-          { style: { position: 'relative', background: '#000' } },
+          { style: { position: 'relative', display: 'flex', justifyContent: 'center', background: '#000' } },
           h('img', {
             ref: imgRef,
             alt: t('panel.title'),
             onClick: onScreenClick,
-            style: { display: 'block', width: '100%', height: 'auto', cursor: 'crosshair', minHeight: 160 },
+            style: { display: 'block', width: '100%', height: 'auto', maxHeight: 'calc(100vh - 190px)', objectFit: 'contain', cursor: 'crosshair', minHeight: 160 },
           }),
         )
       } else if (!insecure) {
         screen = h(
           'div',
-          { style: { position: 'relative', background: '#000' } },
+          { style: { position: 'relative', display: 'flex', justifyContent: 'center', background: '#000' } },
           h('canvas', {
             ref: canvasRef,
             onClick: onScreenClick,
             width: 270,
             height: 600,
-            style: { display: 'block', width: '100%', height: 'auto', cursor: 'crosshair' },
+            style: { display: 'block', width: '100%', height: 'auto', maxHeight: 'calc(100vh - 190px)', objectFit: 'contain', cursor: 'crosshair' },
           }),
         )
       }
@@ -760,6 +802,7 @@ window.__ModuleLoader__.load({
         'div',
         {
           'data-phone-mirror-panel': '',
+          ref: panelRef,
           style: {
             position: 'fixed',
             right: 16,

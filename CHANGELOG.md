@@ -3,6 +3,17 @@
 All notable changes to this project. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning is [SemVer](https://semver.org/).
 
+## [0.3.4] — 2026-12-01
+
+### Fixed
+- **浮窗拖到右侧会被窗口裁掉。** 旧拖拽夹紧按 `innerWidth - 120` / `innerHeight - 80` 算，
+  允许把大半个浮窗拖出应用窗口，超出部分自然看不见。现在按浮窗自身的四条边夹紧：无论怎么
+  拖，整窗都留在视口内；窗口尺寸变化或重新打开时也会自动拉回可视区。
+- **小窗口里画面放不下。** 画面高度改为随视口收缩（`max-height: calc(100vh - 190px)`，
+  `object-fit: contain`），窗口再矮也能看到完整手机，代价是画面按比例缩小。
+- 缩放后用 `object-fit: contain` 会留黑边，点击坐标改按实际画面区域反算，避免点偏。
+- 标题栏双击可回到右下角默认位置。
+
 ## [0.3.3] — 2026-12-01
 
 ### Fixed

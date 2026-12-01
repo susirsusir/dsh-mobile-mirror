@@ -59,7 +59,8 @@ ctx.slots.inject('main', () => ctx.slots.register({
 另一台设备，浮窗立刻跟着切。
 
 浮窗的 `–` 只把窗口收成标题条（`collapsed`），`×` 才真正隐藏（`mirrorOpen=false`）；
-都不影响 Host 侧采集——没有订阅者时 `createVideoHub` 会在 3 秒后自己停下。
+拖拽按浮窗自身四边夹紧，窗口缩放或收起/展开后会自动拉回可视区，标题栏双击回到右下角；
+画面高度随视口收缩（`object-fit: contain`），小窗口里整机可见。都不影响 Host 侧采集——没有订阅者时 `createVideoHub` 会在 3 秒后自己停下。
 
 历史坑（保留备查）：最初把入口注册进 `conversation.header.leading`（契约上确实是"会话标题前的
 全局导航"），但实测这版渲染里该位置不出现，于是退化成自绘浮层贴片——方向错了，用户要的是
