@@ -45,6 +45,7 @@ A [DeepSeek Harness](https://github.com/deepseek-ai) plugin that puts an **Andro
 
 - 每台手机一行：型号、serial、`在线 / 未授权 / 离线`，以及输入归属（`agent 操作中` / `已禁止 agent`）
 - 行内 `打开镜像` / `关闭镜像`：画面出现在右下角浮窗里，**不占用对话区**，可以边看手机边聊
+  （点「打开镜像」会自动收起管理页、切回对话——否则浮窗会被整页面板盖住）
 - 行内 `接管`（agent 正在操作时）、`禁止 agent` / `解除`（锁住这台手机）
 - 顶部 `刷新` 立即重拉 `adb devices`；没有设备时给连接提示
 

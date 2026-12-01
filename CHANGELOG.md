@@ -3,6 +3,21 @@
 All notable changes to this project. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning is [SemVer](https://semver.org/).
 
+## [0.3.1] — 2026-12-01
+
+### Fixed
+- **`打开镜像` now returns to the conversation.** The floating window lives in
+  `shell.overlay`, which the app frame renders *before* the main region in DOM order, so a
+  full-bleed panel page painted over it. Opening the mirror now closes the panel
+  (`layout.selectPanel(null)`) and the picture shows up over the chat, which is the whole
+  point of streaming it.
+- **Theme-aware surfaces.** The manager page and the floating window used made-up token
+  names (`--dsw-alias-border`, `--dsw-alias-fg-muted`, `--dsw-alias-warning`) with dark
+  literal fallbacks, so on a light theme the card rendered as a black block and the
+  window chrome looked out of place. Everything now uses the real aliases
+  (`label-primary/secondary/tertiary`, `border-l2/l3`, `bg-layer-1/2`, `brand-primary`,
+  `state-warn-label`) with neutral fallbacks.
+
 ## [0.3.0] — 2026-12-01
 
 ### Added

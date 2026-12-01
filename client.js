@@ -141,6 +141,12 @@ window.__ModuleLoader__.load({
       return tag.toLowerCase().startsWith('zh') ? zh : en
     }
 
+    /**
+     * 布局服务：组件里需要 `selectPanel(null)` 把主区域切回会话（否则浮窗会被面板页盖住）。
+     * 由 `apply(ctx)` 注入，拿不到就退化成"留在管理页"。
+     */
+    let layoutApi = null
+
     let translate = (key, params) => {
       const dict = localDict()
       const template = typeof dict[key] === 'string' ? dict[key] : (en[key] ?? key)
@@ -543,9 +549,9 @@ window.__ModuleLoader__.load({
             gap: 6,
             padding: '6px 8px',
             cursor: 'move',
-            borderBottom: '1px solid var(--dsw-alias-border, rgba(255,255,255,0.12))',
+            borderBottom: '1px solid var(--dsw-alias-border-l2, rgba(127,127,127,0.24))',
             fontSize: 12,
-            color: 'var(--dsw-alias-fg-muted, rgba(230,230,230,0.75))',
+            color: 'var(--dsw-alias-label-tertiary, CanvasText)',
           },
         },
         h('span', { style: { flex: '1 1 auto', fontWeight: 600 } }, t('panel.title')),
@@ -561,7 +567,7 @@ window.__ModuleLoader__.load({
                   fontSize: 11,
                   background: 'transparent',
                   color: 'inherit',
-                  border: '1px solid var(--dsw-alias-border, rgba(255,255,255,0.16))',
+                  border: '1px solid var(--dsw-alias-border-l2, rgba(127,127,127,0.28))',
                   borderRadius: 4,
                 },
               },
@@ -634,7 +640,7 @@ window.__ModuleLoader__.load({
             alignItems: 'center',
             gap: 4,
             padding: '6px 8px',
-            borderTop: '1px solid var(--dsw-alias-border, rgba(255,255,255,0.12))',
+            borderTop: '1px solid var(--dsw-alias-border-l2, rgba(127,127,127,0.24))',
           },
         },
         ['back', 'home', 'recents'].map((key) =>
@@ -651,9 +657,9 @@ window.__ModuleLoader__.load({
                 fontSize: 11,
                 cursor: 'pointer',
                 borderRadius: 4,
-                border: '1px solid var(--dsw-alias-border, rgba(255,255,255,0.16))',
+                border: '1px solid var(--dsw-alias-border-l2, rgba(127,127,127,0.24))',
                 background: 'transparent',
-                color: 'var(--dsw-alias-fg, #e6e6e6)',
+                color: 'var(--dsw-alias-label-primary, CanvasText)',
               },
             },
             t(`panel.${key}`),
@@ -688,7 +694,7 @@ window.__ModuleLoader__.load({
           style: {
             display: 'flex',
             alignItems: 'center',
-            borderTop: '1px solid var(--dsw-alias-border, rgba(255,255,255,0.12))',
+            borderTop: '1px solid var(--dsw-alias-border-l2, rgba(127,127,127,0.24))',
           },
         },
         h(
@@ -706,8 +712,8 @@ window.__ModuleLoader__.load({
             minWidth: 0,
             padding: '4px 8px',
             border: 'none',
-            background: agentOwned ? 'var(--dsw-alias-warning-bg, rgba(224,175,104,0.12))' : 'transparent',
-            color: agentOwned ? 'var(--dsw-alias-warning, #e0af68)' : 'var(--dsw-alias-fg, #e6e6e6)',
+            background: agentOwned ? 'var(--dsw-alias-bg-layer-2, rgba(127,127,127,0.12)))' : 'transparent',
+            color: agentOwned ? 'var(--dsw-alias-state-warn-label, #b8860b)' : 'var(--dsw-alias-label-primary, CanvasText)',
             fontSize: 10,
             cursor: agentOwned ? 'pointer' : 'default',
             textAlign: 'left',
@@ -726,7 +732,7 @@ window.__ModuleLoader__.load({
             style: {
               border: 'none',
               background: 'transparent',
-              color: 'var(--dsw-alias-fg-muted, rgba(230,230,230,0.6))',
+              color: 'var(--dsw-alias-label-tertiary, CanvasText)',
               fontSize: 10,
               padding: '4px 8px',
               cursor: 'pointer',
@@ -759,9 +765,9 @@ window.__ModuleLoader__.load({
             transform: `translate(${offset.x}px, ${offset.y}px)`,
             borderRadius: 10,
             overflow: 'hidden',
-            border: '1px solid var(--dsw-alias-border, rgba(255,255,255,0.16))',
-            background: 'var(--dsw-alias-bg-elevated, #1b1b1f)',
-            boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+            border: '1px solid var(--dsw-alias-border-l2, rgba(127,127,127,0.24))',
+            background: 'var(--dsw-alias-bg-elevated, Canvas)',
+            boxShadow: '0 10px 30px rgba(0,0,0,0.18)',
             fontFamily: 'inherit',
           },
         },
@@ -778,7 +784,7 @@ window.__ModuleLoader__.load({
               whiteSpace: 'nowrap',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
-              color: 'var(--dsw-alias-fg-muted, rgba(230,230,230,0.6))',
+              color: 'var(--dsw-alias-label-tertiary, CanvasText)',
             },
             title: status,
           },
@@ -803,6 +809,7 @@ window.__ModuleLoader__.load({
       const [leases, setLeases] = useState({})
       const [problem, setProblem] = useState(null)
       const [refreshing, setRefreshing] = useState(false)
+      const [hovered, setHovered] = useState('')
 
       const base = `http://127.0.0.1:${DEFAULT_PORT}`
       const insecure = typeof window !== 'undefined' && window.location?.protocol === 'https:'
@@ -857,7 +864,7 @@ window.__ModuleLoader__.load({
                 ttlMs: Number(body.ttlRemainingMs ?? 0),
               }
             } catch {
-              /* 桥没起来就保持上一次的状态 */
+              /* 桥没起来就保持上一次状态 */
             }
           }),
         )
@@ -870,8 +877,19 @@ window.__ModuleLoader__.load({
         return () => clearInterval(timer)
       }, [loadLeases])
 
+      /**
+       * 打开镜像 = 打开浮窗 + 回到对话页。
+       *
+       * 画面挂在 `shell.overlay`，但浮层在 DOM 里排在主区域之前，面板页铺满时会被盖住；
+       * 而且"打开镜像"的本意就是要边看边聊，所以顺手把面板收起、切回会话。
+       */
       const openMirror = useCallback((target) => {
         mirrorStore.set({ serial: target, mirrorOpen: true })
+        try {
+          layoutApi?.selectPanel?.(null)
+        } catch {
+          /* 老版本没有这个 API 就留在管理页 */
+        }
       }, [])
 
       const closeMirror = useCallback(() => mirrorStore.set({ mirrorOpen: false }), [])
@@ -917,18 +935,26 @@ window.__ModuleLoader__.load({
           'span',
           {
             style: {
-              fontSize: 10,
-              padding: '1px 6px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 4,
+              fontSize: 11,
+              lineHeight: '18px',
+              padding: '0 8px',
               borderRadius: 999,
-              border: '1px solid var(--dsw-alias-border, rgba(255,255,255,0.16))',
+              whiteSpace: 'nowrap',
+              border: '1px solid var(--dsw-alias-border-l2, rgba(127,127,127,0.28))',
               color:
                 tone === 'agent'
-                  ? 'var(--dsw-alias-warning, #e0af68)'
+                  ? 'var(--dsw-alias-state-warn-label, #b8860b)'
                   : tone === 'locked'
-                    ? 'var(--dsw-alias-danger, #f7768e)'
-                    : 'var(--dsw-alias-fg-muted, rgba(230,230,230,0.7))',
+                    ? 'var(--dsw-alias-state-warn-label, #b8860b)'
+                    : tone === 'accent'
+                      ? 'var(--dsw-alias-brand-primary, #4c8dff)'
+                      : 'var(--dsw-alias-label-tertiary, currentColor)',
             },
           },
+          tone === 'agent' || tone === 'locked' ? h('span', { style: { fontSize: 9 } }, '●') : null,
           text,
         )
 
@@ -939,15 +965,24 @@ window.__ModuleLoader__.load({
             type: 'button',
             onClick,
             disabled: options.disabled === true,
+            onMouseEnter: (event) => {
+              if (options.ghost === true && options.disabled !== true) event.currentTarget.style.background = 'var(--dsw-alias-bg-layer-2, rgba(127,127,127,0.1))'
+            },
+            onMouseLeave: (event) => {
+              if (options.ghost === true) event.currentTarget.style.background = 'transparent'
+            },
             style: {
-              padding: '3px 10px',
-              fontSize: 11,
+              padding: '5px 12px',
+              fontSize: 12,
+              lineHeight: '18px',
               cursor: options.disabled === true ? 'default' : 'pointer',
               opacity: options.disabled === true ? 0.45 : 1,
-              borderRadius: 6,
-              border: `1px solid ${options.primary === true ? 'transparent' : 'var(--dsw-alias-border, rgba(255,255,255,0.16))'}`,
-              background: options.primary === true ? 'var(--dsw-alias-accent, #4c8dff)' : 'transparent',
-              color: options.primary === true ? '#fff' : 'var(--dsw-alias-fg, #e6e6e6)',
+              borderRadius: 8,
+              whiteSpace: 'nowrap',
+              border: `1px solid ${options.primary === true ? 'transparent' : 'var(--dsw-alias-border-l2, rgba(127,127,127,0.28))'}`,
+              background: options.primary === true ? 'var(--dsw-alias-brand-primary, #4c8dff)' : 'transparent',
+              color: options.primary === true ? 'var(--dsw-alias-label-on-color, #fff)' : 'var(--dsw-alias-label-primary, currentColor)',
+              transition: 'background 120ms ease',
             },
           },
           label,
@@ -959,34 +994,86 @@ window.__ModuleLoader__.load({
         const showing = mirrorOpen && serial === item.serial
         const owner = lease?.owner === 'agent' ? 'agent' : 'human'
         const locked = lease?.locked === true
+        const hover = hovered === item.serial
         return h(
           'div',
           {
             key: item.serial,
+            onMouseEnter: () => setHovered(item.serial),
+            onMouseLeave: () => setHovered((current) => (current === item.serial ? '' : current)),
             style: {
               display: 'flex',
               alignItems: 'center',
-              gap: 10,
-              padding: '10px 12px',
-              borderRadius: 10,
-              border: `1px solid ${showing ? 'var(--dsw-alias-accent, #4c8dff)' : 'var(--dsw-alias-border, rgba(255,255,255,0.14))'}`,
-              background: 'var(--dsw-alias-bg-elevated, #1b1b1f)',
+              gap: 12,
+              padding: '12px 14px',
+              borderRadius: 12,
+              border: `1px solid ${
+                showing
+                  ? 'var(--dsw-alias-brand-primary, #4c8dff)'
+                  : hover
+                    ? 'var(--dsw-alias-border-l3, rgba(127,127,127,0.4))'
+                    : 'var(--dsw-alias-border-l2, rgba(127,127,127,0.24))'
+              }`,
+              background: 'var(--dsw-alias-bg-layer-1, transparent)',
+              transition: 'border-color 120ms ease',
             },
           },
           h(
+            'span',
+            {
+              style: {
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: 32,
+                height: 32,
+                flex: '0 0 auto',
+                borderRadius: 9,
+                background: 'var(--dsw-alias-bg-layer-2, rgba(127,127,127,0.1))',
+                color: online
+                  ? 'var(--dsw-alias-label-secondary, currentColor)'
+                  : 'var(--dsw-alias-label-tertiary, currentColor)',
+              },
+            },
+            h(PhoneMirrorIcon, { size: 18 }),
+          ),
+          h(
             'div',
-            { style: { flex: '1 1 auto', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 } },
+            { style: { flex: '1 1 auto', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 5 } },
             h(
               'div',
-              { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600 } },
-              h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, item.model || item.serial),
+              { style: { display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 } },
+              h(
+                'span',
+                {
+                  style: {
+                    fontSize: 13,
+                    fontWeight: 600,
+                    color: 'var(--dsw-alias-label-primary, currentColor)',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  },
+                },
+                item.model || item.serial,
+              ),
               showing ? chip(t('page.showing'), 'accent') : null,
             ),
             h(
               'div',
-              { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, opacity: 0.75, flexWrap: 'wrap' } },
-              h('span', null, item.serial),
-              chip(stateLabel(item.state), online ? undefined : 'offline'),
+              { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
+              h(
+                'span',
+                {
+                  style: {
+                    fontFamily: 'var(--dsw-font-mono, ui-monospace, SFMono-Regular, monospace)',
+                    fontSize: 11,
+                    color: 'var(--dsw-alias-label-tertiary, currentColor)',
+                  },
+                },
+                item.serial,
+              ),
+              chip(stateLabel(item.state), online ? undefined : 'muted'),
               online && locked ? chip(t('page.lockedChip'), 'locked') : null,
               online && !locked && owner === 'agent' ? chip(t('page.agentChip'), 'agent') : null,
             ),
@@ -994,10 +1081,12 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { style: { display: 'flex', alignItems: 'center', gap: 6, flex: '0 0 auto' } },
-            online && owner === 'agent' && !locked ? button(t('page.takeover'), () => void takeover(item.serial)) : null,
-            online ? button(locked ? t('page.unlock') : t('page.lock'), () => void toggleLock(item.serial, locked)) : null,
+            online && owner === 'agent' && !locked
+              ? button(t('page.takeover'), () => void takeover(item.serial), { ghost: true })
+              : null,
+            online ? button(locked ? t('page.unlock') : t('page.lock'), () => void toggleLock(item.serial, locked), { ghost: true }) : null,
             showing
-              ? button(t('page.close'), closeMirror)
+              ? button(t('page.close'), closeMirror, { ghost: true })
               : button(t('page.open'), () => openMirror(item.serial), { primary: true, disabled: !online }),
           ),
         )
@@ -1014,36 +1103,43 @@ window.__ModuleLoader__.load({
             flexDirection: 'column',
             height: '100%',
             minHeight: 0,
-            padding: 18,
-            gap: 12,
+            padding: '22px 24px',
+            gap: 14,
             boxSizing: 'border-box',
             fontFamily: 'inherit',
-            maxWidth: 720,
+            maxWidth: 760,
+            color: 'var(--dsw-alias-label-primary, currentColor)',
           },
         },
         h(
           'div',
-          { style: { display: 'flex', alignItems: 'baseline', gap: 8 } },
-          h('span', { style: { fontSize: 15, fontWeight: 600 } }, t('page.title')),
-          h('span', { style: { fontSize: 11, opacity: 0.6 } }, t('page.summary', { count: onlineCount })),
+          { style: { display: 'flex', alignItems: 'center', gap: 10 } },
+          h('span', { style: { fontSize: 16, fontWeight: 600 } }, t('page.title')),
+          h(
+            'span',
+            { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary, currentColor)' } },
+            t('page.summary', { count: onlineCount }),
+          ),
           h('span', { style: { flex: 1 } }),
-          problem === null ? null : h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-warning, #e0af68)' } }, problem),
-          button(refreshing ? '…' : t('page.refresh'), () => void loadDevices(), { disabled: refreshing || insecure }),
+          problem === null
+            ? null
+            : h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-state-warn-label, #b8860b)' } }, problem),
+          button(refreshing ? '…' : t('page.refresh'), () => void loadDevices(), { ghost: true, disabled: refreshing || insecure }),
         ),
         h(
           'div',
-          { style: { display: 'flex', flexDirection: 'column', gap: 8, overflow: 'auto', minHeight: 0 } },
+          { style: { display: 'flex', flexDirection: 'column', gap: 10, overflow: 'auto', minHeight: 0 } },
           devices.length === 0
             ? h(
                 'div',
                 {
                   style: {
-                    padding: 18,
-                    borderRadius: 10,
-                    border: '1px dashed var(--dsw-alias-border, rgba(255,255,255,0.16))',
+                    padding: 22,
+                    borderRadius: 12,
+                    border: '1px dashed var(--dsw-alias-border-l2, rgba(127,127,127,0.28))',
                     fontSize: 12,
-                    lineHeight: 1.6,
-                    opacity: 0.8,
+                    lineHeight: 1.7,
+                    color: 'var(--dsw-alias-label-secondary, currentColor)',
                   },
                 },
                 h('div', { style: { fontWeight: 600, marginBottom: 4 } }, t('page.empty')),
@@ -1053,7 +1149,13 @@ window.__ModuleLoader__.load({
         ),
         h(
           'div',
-          { style: { fontSize: 11, lineHeight: 1.6, opacity: 0.6 } },
+          {
+            style: {
+              fontSize: 12,
+              lineHeight: 1.7,
+              color: 'var(--dsw-alias-label-tertiary, currentColor)',
+            },
+          },
           mirrorOpen ? t('page.hintOpen') : t('page.hint'),
         ),
       )
@@ -1089,6 +1191,7 @@ window.__ModuleLoader__.load({
           const bound = ctx.locale.bind(NS)
           translate = (key, params) => bound(key, params)
         }
+        if (typeof ctx.layout?.selectPanel === 'function') layoutApi = ctx.layout
         const report = { version: CLIENT_VERSION, href: '', slots: [], errors: [] }
         if (typeof window !== 'undefined') report.href = String(window.location?.href ?? '')
         const beacon = () => {
