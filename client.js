@@ -18,7 +18,7 @@ window.__ModuleLoader__.load({
     const STREAM_MAGIC = 'DSPM1\n'
 
     const NS = 'phone-mirror'
-    const CLIENT_VERSION = '0.3.0'
+    const CLIENT_VERSION = '0.3.2'
     /** 侧栏面板 id：`main` 槽用 key、`sidebar.panellist` 槽用 id，两者同值才能联动。 */
     const PANEL_ID = 'phone-mirror'
 
@@ -1185,17 +1185,10 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'locale'],
       apply(ctx) {
-        ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'phone-mirror: dictionaries')
-        // locale 服务用 bind(ns) 返回 (key, params) => string，缓存进模块作用域供组件使用。
-        if (typeof ctx.locale?.bind === 'function') {
-          const bound = ctx.locale.bind(NS)
-          translate = (key, params) => bound(key, params)
-        }
-        if (typeof ctx.layout?.selectPanel === 'function') layoutApi = ctx.layout
-        const report = { version: CLIENT_VERSION, href: '', slots: [], errors: [] }
+        // 先把打点发出去：即使下面任何一步炸了，Host 也能看到"这个 client 到过场"
+        const report = { version: CLIENT_VERSION, href: '', slots: [], errors: [], stage: 'start' }
         if (typeof window !== 'undefined') report.href = String(window.location?.href ?? '')
         const beacon = () => {
-          // 打到 Host 的 /client-log：排查「插件到底加载了没有」不用开 devtools
           try {
             void fetch(`http://127.0.0.1:${DEFAULT_PORT}/client-log`, {
               method: 'POST',
@@ -1204,7 +1197,21 @@ window.__ModuleLoader__.load({
             }).catch(() => {})
           } catch { /* 打点失败无所谓 */ }
         }
+        beacon()
 
+        ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'phone-mirror: dictionaries')
+        report.stage = 'locale'
+        // locale 服务用 bind(ns) 返回 (key, params) => string，缓存进模块作用域供组件使用。
+        if (typeof ctx.locale?.bind === 'function') {
+          const bound = ctx.locale.bind(NS)
+          translate = (key, params) => bound(key, params)
+        }
+        // 注意：cordis 里访问未注入的服务可能直接抛错（0.3.1 就是死在这一行，整个 apply 没跑完，
+        // 侧栏入口因此消失）。这里用 get 兜底，拿不到就当没有布局服务。
+        try {
+          const layout = typeof ctx.get === 'function' ? ctx.get('layout') : undefined
+          if (layout !== undefined && typeof layout?.selectPanel === 'function') layoutApi = layout
+        } catch { /* 没有就算了 */ }
         // 槽位在不同 DSH 版本里可能增减：注册失败只降级，不要把整个插件拖死
         const mount = (slot, id, order, Component) => {
           const entry = { slot, id, mounted: false, registered: false, error: null }
@@ -1257,15 +1264,21 @@ window.__ModuleLoader__.load({
           }
         }
 
+        // 侧栏那一行先注册：它挂了比主视图挂了更显眼
+        let label = 'Phone mirror'
+        try {
+          const text = translate('page.title')
+          if (typeof text === 'string' && text !== '' && text !== 'page.title') label = text
+        } catch { /* 拿不到译文就用英文兜底 */ }
+        mountInto('sidebar.panellist', { id: PANEL_ID, order: 40, label }, PhoneMirrorIcon)
+
+        // 主视图：点侧栏那一行进来就是这个页面
+        mountInto('main', { key: PANEL_ID }, PhoneMirrorPage)
+
         // 浮窗镜像（会话里边聊边看）
         mount('shell.overlay', 'phone-mirror', 40, PhoneMirrorPanel)
 
-        // 先注册 `main` 再注册侧栏项：侧栏一出现这一行，点进去就有内容
-        mountInto('main', { key: PANEL_ID }, PhoneMirrorPage)
-
-        // 侧栏那一行：图标 + 名字。order 40 排在「记忆系统」(30) 之后、「更多」之前
-        mountInto('sidebar.panellist', { id: PANEL_ID, order: 40, label: () => translate('page.title') }, PhoneMirrorIcon)
-
+        report.stage = 'mounted'
         setTimeout(beacon, 1500)
       },
     }

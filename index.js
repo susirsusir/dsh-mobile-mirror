@@ -63,6 +63,51 @@ function signalOf(exec) {
   return exec !== null && typeof exec === 'object' && exec.signal instanceof AbortSignal ? exec.signal : undefined
 }
 
+/** 把 host 侧「客户端插件清单」压成一小段可读 JSON：排查「侧栏入口不见了」用。 */
+function summarizeClientGraph(service) {
+  const out = { available: true, table: [], plugins: [] }
+  let ourEntry = null
+  try {
+    out.table = [...(service?.table?.keys?.() ?? [])]
+  } catch { /* 结构变了就算了 */ }
+  try {
+    const composed = service?.composed
+    out.keys = Object.keys(composed ?? {})
+    out.rev = composed?.rev ?? null
+    const entries = composed?.entries
+    const list = Array.isArray(entries) ? entries : Array.isArray(composed?.plugins) ? composed.plugins : []
+    out.entrySample = list.slice(0, 1)
+    out.entryKeys = list.length > 0 ? Object.keys(list[0] ?? {}) : []
+    out.batches = Array.isArray(composed?.batches) ? composed.batches.length : null
+    ourEntry = list.find((item) => String(item?.id ?? '') === 'dsh-phone-mirror') ?? null
+    out.plugins = ourEntry === null ? [] : [{ ...ourEntry }]
+  } catch (error) {
+    out.error = String(error?.message ?? error)
+  }
+  return out
+}
+
+/** 直接向 host 的 bundle 路由要一次我们自己的 chunk，确认它确实能取到（200 + 内容）。 */
+async function probeBundle(service, entry) {
+  if (entry === null || typeof service?.bundleResource !== 'function') return { skipped: true }
+  try {
+    const path = `/${String(entry.url).replace(/^\/+/, '')}`
+    const result = await service.bundleResource('GET', path, undefined)
+    const report = { path, status: result?.status ?? null, contentType: result?.headers?.['content-type'] ?? null }
+    if (result?.body !== undefined && typeof result.body.getReader === 'function') {
+      const reader = result.body.getReader()
+      const { value } = await reader.read()
+      const text = value === undefined ? '' : new TextDecoder().decode(value)
+      report.bytes = text.length
+      report.head = text.slice(0, 60)
+      await reader.cancel?.()
+    }
+    return report
+  } catch (error) {
+    return { failed: String(error?.message ?? error) }
+  }
+}
+
 export function apply(ctx, config) {
   const control = createControlStore()
   const state = {
@@ -73,7 +118,40 @@ export function apply(ctx, config) {
     defaultSerial: config?.defaultSerial ?? '',
     port: Number(config?.port ?? DEFAULT_PORT),
     frameIntervalMs: Number(config?.frameIntervalMs ?? 200),
+    clientGraph: async () => ({ available: false }),
+    probeClientServices: () => state.clientGraphProbe ?? null,
   }
+
+  // 客户端插件清单（只读诊断）：侧栏入口消失时先看这里，确认 host 到底有没有把本插件编进 graph。
+  try {
+    const names = ['clientModules', 'webServer', 'webApp', 'loader', 'server']
+    const seen = {}
+    for (const serviceName of names) {
+      let value
+      try {
+        value = typeof ctx.get === 'function' ? ctx.get(serviceName) : undefined
+      } catch { value = undefined }
+      seen[serviceName] = value === undefined ? 'absent' : typeof value
+      if (serviceName === 'clientModules' && value !== undefined) {
+        const service = value
+        state.clientGraph = async () => {
+          const graph = summarizeClientGraph(service)
+          graph.bundle = await probeBundle(service, graph.plugins[0] ?? null)
+          return graph
+        }
+      }
+    }
+    state.clientGraphProbe = seen
+  } catch (error) {
+    state.clientGraphProbe = { error: String(error?.message ?? error) }
+  }
+  ctx.inject(['clientModules'], (clientModules) => {
+    state.clientGraph = async () => {
+      const graph = summarizeClientGraph(clientModules)
+      graph.bundle = await probeBundle(clientModules, graph.plugins[0] ?? null)
+      return graph
+    }
+  })
 
   // 面板通道：起不来（端口占用等）只降级为「没有实时画面」，工具照常可用。
   ctx.effect(() => {

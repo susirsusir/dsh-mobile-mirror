@@ -3,6 +3,19 @@
 All notable changes to this project. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning is [SemVer](https://semver.org/).
 
+## [0.3.2] — 2026-12-01
+
+### Fixed
+- **Sidebar row could vanish on a bad startup.** The client half now beacons to the Host
+  bridge the moment `apply` starts (`report.stage` = `start` → `locale` → `mounted`), so a
+  missing entry can be told apart from "never loaded" without opening devtools. The
+  `layout` service is read through `ctx.get('layout')` instead of `ctx.layout`, the sidebar
+  label is resolved to a plain string up front, and the sidebar row is registered before the
+  main view.
+- **`/client-graph` (host side).** New diagnostic endpoint that reports whether this package
+  is in the client-module graph, the chunk URL the renderer should request, and the status
+  that URL answers with — enough to separate "not composed" from "composed but not served".
+
 ## [0.3.1] — 2026-12-01
 
 ### Fixed
