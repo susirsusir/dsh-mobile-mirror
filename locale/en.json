@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Phone mirror",
+    "description": "Mirrors a connected Android phone inside DSH, and gives the agent tools to look at and drive it.",
+    "detail": "docs/DETAIL.md"
+  }
+}

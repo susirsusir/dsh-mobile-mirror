@@ -1,0 +1,12 @@
+- insert:
+    - id: phone-mirror
+      name: 'dsh-phone-mirror'
+      config:
+        # adb 可执行文件。留空时依次尝试 ANDROID_HOME、~/Library/Android/sdk、PATH。
+        adbPath: ''
+        # 面板取帧用的本地 HTTP 端口，需与 client.js 里的 DEFAULT_PORT 一致。
+        port: 7799
+        # 相邻两帧的最小间隔（毫秒）；越小越流畅，越费电。
+        frameIntervalMs: 200
+        # 不带 serial 参数时使用的设备。
+        defaultSerial: ''
