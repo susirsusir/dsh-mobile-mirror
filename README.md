@@ -1,13 +1,33 @@
 # dsh-phone-mirror
 
-把一台 Android 手机接进 DeepSeek Harness：**人**在右下角的画中画里看实时画面、点屏幕；**agent** 用一组工具读控件树、截图、点击、输入。
+A [DeepSeek Harness](https://github.com/deepseek-ai) plugin that puts an **Android phone inside the agent loop** — and on your screen.
 
-> 0.2.0：画面走 **scrcpy server + H.264 + WebCodecs**（真机 30fps、约 70ms 端到端，静止画面自动降到 3–9fps 省电）；agent 这边补了断言式工具（等控件出现 / 断言可见 / 等界面稳定）和**输入归属租约**（agent 和真人不会抢同一块屏）。`screencap` PNG 只在没有 WebCodecs 的浏览器里兜底。
+- **Human**: a picture-in-picture window in the DSH UI with the phone's live screen. Click the picture, the phone gets tapped.
+- **Agent**: 17 tools to read the UI tree, tap by visible text, wait for conditions, type and swipe — guarded by an ownership lease so the agent never fights you for the phone.
+
+![a real frame pulled from the video stream](docs/media/frame.png)
+
+> Status: `0.2.x`, Android only, verified on Android 11 (SDK 30). Host side needs `adb` (Android platform-tools). Nothing here needs root.
+
+## 它解决什么
+
+手机上跑着一个 App，agent 要"用"它——点按钮、填表单、看结果；同时人也想看见 agent 到底在手机上点了什么。两个需求指向同一条通路，只是消费者不同：
+
+- **人**：连续画面（H.264 硬编码 + WebCodecs 解码，滑动时 18–30fps，静止时自动降到 3–9fps 省电）。
+- **agent**：某一刻的**确定性快照**——控件树 + 必要时一张图。视频塞给模型既慢又贵，控件树通常只有几十行。
+
+`screencap` PNG 只在没有 WebCodecs 的浏览器里兜底。
+
+## 前置要求
+
+- DSH desktop profile（本插件不 import `@deepseek-ai/*`，用原生 JSON Schema 注册工具）。
+- `adb` 在 `PATH` 或 `ANDROID_HOME/platform-tools/adb`；`adb devices` 能看到设备（USB 调试或无线调试都行）。
+- Android 设备开启「USB 调试」；scrcpy server 以 `shell` 身份运行，**不需要 root**。
 
 ## 安装
 
 1. 确认 `adb` 可用：`adb devices` 能看到设备（USB 调试或 `adb connect` 无线均可）。
-2. 在 DSH 里安装本目录：`plugin_manager install_bundle`，或在 Plugins 里选 Add plugin 指向 `/Users/suzhanfeng/demo/dsh-phone-mirror`。
+2. 安装：先 `git clone https://github.com/susirsusir/dsh-phone-mirror.git`，然后在 DSH 里 `plugin_manager install_bundle` 指向该目录；或在 Plugins 里选 Add plugin 选这个目录。
 3. 插件配置（可选）：
 
    | 键 | 默认 | 说明 |
@@ -48,6 +68,15 @@ agent: phone_disarm()                                        → 主动交还
 ```
 
 租约到点自动还给真人（`ttlMs` 默认 120s，上限 30min），agent 崩了也不会把手机锁死。agent 持租约期间真人在面板上的点击会被拒（HTTP 409），而不是悄悄抢走。
+
+## 安全模型
+
+这个插件把「本机的一个 HTTP 端口」和「adb 的 shell 权限」直接暴露给了 agent，请按这个前提使用：
+
+- 本地桥只监听 `127.0.0.1:7799`，**没有鉴权**——同一台机器上的任何进程都能驱动手机，这和 `adb` 本身的信任边界一致。不要把它转发到局域网。
+- scrcpy server 与 `uiautomator`、`input` 都以 `shell` 身份运行：能读屏幕、读控件树、模拟输入。别在不受信任的机器上对着不受信任的设备用。
+- 真人优先：agent 必须先 `phone_arm` 借租约，真人随时可「接管」或 `phone_lock` 硬锁；面板上的真人点击永远不需要许可。
+- 插件不联网、不上传画面；视频只在 `127.0.0.1` 上从 Host 进程流到 DSH 面板。
 
 ## 已知边界
 

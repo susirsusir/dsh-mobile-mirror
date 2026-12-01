@@ -19,7 +19,7 @@ is original code written for this plugin.
 ### Why it is bundled
 
 The plugin streams the phone screen as H.264. Android's own `screenrecord` is
-blocked by SELinux on some OEM builds (verified on ColorOS / Android 11), so the
+blocked by SELinux on some OEM builds (verified on Android 11), so the
 plugin runs the scrcpy server instead: it is pushed to
 `/data/local/tmp/scrcpy-server.jar` and executed with
 

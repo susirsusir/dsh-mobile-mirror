@@ -3,7 +3,7 @@
   "version": "0.2.1",
   "private": true,
   "type": "module",
-  "description": "Mirror an Android phone inside DSH and let the agent see and drive it.",
+  "description": "DSH plugin: mirror and drive an Android phone from inside DeepSeek Harness (H.264 stream, UI-tree tools, input lease)",
   "license": "MIT",
   "exports": {
     ".": "./index.js",
@@ -22,7 +22,9 @@
     "README.md",
     "LICENSE",
     "THIRD-PARTY-NOTICES.md",
-    "licenses"
+    "licenses",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md"
   ],
   "dsh": {
     "bundle": {
@@ -35,5 +37,24 @@
         "@deepseek-ai/dsh-client-ui-layout"
       ]
     }
-  }
+  },
+  "author": "susirsusir (https://github.com/susirsusir)",
+  "homepage": "https://github.com/susirsusir/dsh-phone-mirror#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/susirsusir/dsh-phone-mirror.git"
+  },
+  "bugs": {
+    "url": "https://github.com/susirsusir/dsh-phone-mirror/issues"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "plugin",
+    "android",
+    "adb",
+    "scrcpy",
+    "screen-mirror",
+    "agent"
+  ]
 }

@@ -13,7 +13,7 @@
 
 ```
 ┌──────────── DSH 主进程（Host 插件）──────────────────┐
-│  index.js  ──注册 16 个工具──▶ agent                 │
+│  index.js  ──注册 17 个工具──▶ agent                 │
 │     │                                                │
 │  lib/server.js  ←127.0.0.1:7799→                     │
 │     │  GET /stream  (DSPM1 分帧：k/d + Annex-B)      │
