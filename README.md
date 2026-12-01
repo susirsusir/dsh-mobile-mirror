@@ -2,12 +2,12 @@
 
 A [DeepSeek Harness](https://github.com/deepseek-ai) plugin that puts an **Android phone inside the agent loop** — and on your screen.
 
-- **Human**: an in-DSH floating panel, or a native macOS window you can drag anywhere on the desktop. Click or drag the picture to drive the phone.
+- **Human**: an in-DSH floating panel, or a native window (macOS / Windows) you can drag anywhere on the desktop. Click or drag the picture to drive the phone.
 - **Agent**: 17 tools to read the UI tree, tap by visible text, wait for conditions, type and swipe — guarded by an ownership lease so the agent never fights you for the phone.
 
 ![a real frame pulled from the video stream](docs/media/frame.png)
 
-> Status: `0.5.1`, Android only, verified on Android 11 (SDK 30). Host side needs `adb` (Android platform-tools). Nothing here needs root. The current native window is macOS-only; the `/mirror` page itself is platform-neutral, with Windows support on the roadmap.
+> Status: `0.6.0`, Android only, verified on Android 11 (SDK 30). Host side needs `adb` (Android platform-tools). Nothing here needs root. The native window supports macOS and Windows; Linux currently uses the `/mirror` page in a browser (the page itself is platform-neutral).
 
 ## 它解决什么
 
@@ -21,11 +21,25 @@ A [DeepSeek Harness](https://github.com/deepseek-ai) plugin that puts an **Andro
 ## 前置要求
 
 - DSH desktop profile（本插件不 import `@deepseek-ai/*`，用原生 JSON Schema 注册工具）。
-- `adb` 在 `PATH` 或 `ANDROID_HOME/platform-tools/adb`；`adb devices` 能看到设备（USB 调试或无线调试都行）。
+- `adb` 在 `PATH`，或 `ANDROID_HOME` / `ANDROID_SDK_ROOT` 下的 `platform-tools/adb`；`adb devices` 能看到设备（USB 调试或无线调试都行）。
+  Windows 上也会自动找 `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`。
 - Android 设备开启「USB 调试」；scrcpy server 以 `shell` 身份运行，**不需要 root**。
 - 小米/红米（MIUI、HyperOS）等部分 ROM 还需要在开发者选项里打开
   **「USB 调试（安全设置）」**，否则 `adb shell input` 和 scrcpy control 都会被系统拒绝
   （`INJECT_EVENTS`），表现是画面能看但点击、滑动没反应。
+
+## 平台支持
+
+| 能力 | macOS | Windows | Linux |
+| --- | --- | --- | --- |
+| DSH 内浮窗 / 管理页 | ✅ | ✅ | ✅ |
+| 独立原生窗口 | ✅ `osascript` + WKWebView | ✅ WinForms + WebView2 | ⛔ 用浏览器打开 `/mirror` |
+| 置顶 / 贴右 | ✅ | ✅（WebView2）；Edge 降级窗口不支持 | — |
+| 免安装运行时 | ✅ 系统自带 | 系统/Edge 自带 WebView2；缺失时自动降级 Edge `--app` | — |
+
+Windows helper 是随 npm 包分发的 .NET Framework 4.8 程序，内含 x64 / ARM64 / x86
+三种 `WebView2Loader.dll`，按实际进程架构选择；不需要用户装 .NET SDK，也不需要单独装本插件之外的 App。
+ARM64 目前走 AnyCPU + arm64 loader，尚未在 Windows on ARM 实机验证。
 
 ## 安装
 
@@ -56,7 +70,7 @@ A [DeepSeek Harness](https://github.com/deepseek-ai) plugin that puts an **Andro
 `×` 关闭（整个窗口收起，从管理页再打开即可）。
 
 需要更大的画面、放到第二块屏，或拖到 DSH 窗口之外时，用 `⤢`（管理页每台在线设备也有
-`独立窗口` 按钮）：宿主会开一个**原生 macOS 窗口**，不是浏览器标签页，也没有地址栏。
+`独立窗口` 按钮）：宿主会开一个**原生窗口**，不是浏览器标签页，也没有地址栏。
 窗口默认是普通层级（**不置顶**），可以拖到屏幕任意位置、缩放，位置会记住；关闭窗口即停止拉流，
 DSH 退出时窗口一起关闭。窗口内仍是 `/mirror` 页面，设备切换、返回/主页/任务、点击/拖拽和
 输入归属都复用；输入走 scrcpy control 通道，点击和滑动是毫秒级响应。
@@ -65,7 +79,10 @@ DSH 退出时窗口一起关闭。窗口内仍是 `/mirror` 页面，设备切�
 **「贴右」** 把窗口移到屏幕可见区域右侧。DSH 和手机窗并排时如果互相遮挡，用「置顶」
 或把 DSH 缩窄即可完整看到手机。
 
-> 独立窗口仅支持 macOS：用系统自带的 `osascript` 跑 `lib/window.jxa`，不需要编译或另装 App。
+> 独立窗口的平台实现：macOS 用系统自带的 `osascript` 跑 `lib/window.jxa`；Windows 用
+> `lib/window-helper/DshMobileMirror.Window.exe`（WinForms + WebView2），不需要另装 App。
+> Windows 上如果缺少 WebView2 Runtime，会自动降级为 Edge `--app` 窗口，并在页面顶部提示安装；
+> 降级窗口不支持置顶/贴右。
 > 也可以直接在浏览器打开 `http://127.0.0.1:7799/mirror?serial=<设备>` 调试。
 
 > 管理页走 DSH 的 `main` + `sidebar.panellist` 两个槽位，和「自动化任务」是同一套注册方式；

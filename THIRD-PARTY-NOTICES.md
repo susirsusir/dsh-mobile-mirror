@@ -1,7 +1,8 @@
 # Third-party notices
 
-This project bundles one third-party binary. Everything else in the repository
-is original code written for this plugin.
+This project bundles third-party binaries: the scrcpy server jar and the
+Microsoft WebView2 SDK used by the optional Windows helper. Everything else in
+the repository is original code written for this plugin.
 
 ## scrcpy server (`vendor/scrcpy-server-1.25.jar`)
 
@@ -39,6 +40,23 @@ The scrcpy server is distributed under the Apache License, Version 2.0. A copy
 of the license text is included at `licenses/Apache-2.0.txt`. The jar is
 unmodified; if you patch or rebuild it, you must also comply with the Apache
 License 2.0 requirements for modified files (retain notices, state changes).
+
+
+## Microsoft WebView2 SDK (`lib/window-helper/`)
+
+| | |
+| --- | --- |
+| Upstream project | Microsoft Edge WebView2 — https://learn.microsoft.com/microsoft-edge/webview2/ |
+| Version | 1.0.2903.40 |
+| Files | `Microsoft.Web.WebView2.Core.dll`, `Microsoft.Web.WebView2.WinForms.dll`, `loaders/{x64,arm64,x86}/WebView2Loader.dll` |
+| License | BSD-3-Clause-style Microsoft license (see [`licenses/WebView2-LICENSE.txt`](licenses/WebView2-LICENSE.txt)) |
+| Notices | see [`licenses/WebView2-NOTICE.txt`](licenses/WebView2-NOTICE.txt) |
+| Modifications | none — binaries copied from the NuGet package |
+
+The WebView2 SDK is used only by the optional Windows native-window helper.
+The end user's machine still needs the Microsoft Edge WebView2 Runtime, which
+is installed by Windows 10/11 and Edge; the plugin probes for it and falls back
+to an Edge `--app` window when it is missing.
 
 ## Development-time references (not bundled)
 

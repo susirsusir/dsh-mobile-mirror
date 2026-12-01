@@ -40,7 +40,7 @@ window.__ModuleLoader__.load({
     }
 
     const NS = 'phone-mirror'
-    const CLIENT_VERSION = '0.5.1'
+    const CLIENT_VERSION = '0.6.0'
     /** 侧栏面板 id：`main` 槽用 key、`sidebar.panellist` 槽用 id，两者同值才能联动。 */
     const PANEL_ID = 'phone-mirror'
 
@@ -73,6 +73,7 @@ window.__ModuleLoader__.load({
       'panel.reset': 'Double-click the title bar to reset the position',
       'panel.standalone': 'Open in a separate window',
       'panel.windowFailed': 'Could not open the native window. Restart DSH so the host loads the new version.',
+      'panel.webview2Missing': 'WebView2 Runtime is missing. Opened with an Edge window; install WebView2 to restore pin/snap.',
       'entry.title': 'Phone mirror',
       'entry.manage': 'Devices',
       'entry.refresh': 'Refresh',
@@ -97,6 +98,7 @@ window.__ModuleLoader__.load({
       'page.summary': '{count} online',
       'page.standalone': 'Separate window',
       'page.windowFailed': 'Could not open the native window. Restart DSH so the host loads the new version.',
+      'page.webview2Missing': 'WebView2 Runtime is missing. Opened with an Edge window; install WebView2 to restore pin/snap.',
       'page.open': 'Open mirror',
       'page.close': 'Close mirror',
       'page.showing': 'on screen',
@@ -137,6 +139,7 @@ window.__ModuleLoader__.load({
       'panel.reset': '双击标题栏回到右下角',
       'panel.standalone': '在独立窗口打开',
       'panel.windowFailed': '独立窗口打开失败，请重启 DSH 让宿主加载新版本。',
+      'panel.webview2Missing': '未检测到 WebView2 Runtime，已用 Edge 窗口打开；安装 WebView2 后可恢复置顶/贴右。',
       'page.title': '手机镜像',
       'page.devices': '设备',
       'page.refresh': '刷新',
@@ -150,6 +153,7 @@ window.__ModuleLoader__.load({
       'page.summary': '{count} 台在线',
       'page.standalone': '独立窗口',
       'page.windowFailed': '独立窗口打开失败，请重启 DSH 让宿主加载新版本。',
+      'page.webview2Missing': '未检测到 WebView2 Runtime，已用 Edge 窗口打开；安装 WebView2 后可恢复置顶/贴右。',
       'page.open': '打开镜像',
       'page.close': '关闭镜像',
       'page.showing': '正在显示',
@@ -628,8 +632,8 @@ window.__ModuleLoader__.load({
       const openStandalone = async () => {
         if (serial === '') return
         try {
-          await requestNativeWindow(base, serial)
-          setProblem(null)
+          const result = await requestNativeWindow(base, serial)
+          setProblem(result?.fallback === 'edge' ? t('panel.webview2Missing') : null)
         } catch {
           setProblem(t('panel.windowFailed'))
         }
@@ -984,8 +988,8 @@ window.__ModuleLoader__.load({
       const openStandalone = useCallback(async (target) => {
         if (typeof target !== 'string' || target === '') return
         try {
-          await requestNativeWindow(base, target)
-          setProblem(null)
+          const result = await requestNativeWindow(base, target)
+          setProblem(result?.fallback === 'edge' ? t('page.webview2Missing') : null)
         } catch {
           setProblem(t('page.windowFailed'))
         }

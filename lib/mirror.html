@@ -140,6 +140,16 @@
     line-height: 1.5;
   }
   #inputHint[hidden] { display: none; }
+  #runtimeHint {
+    padding: 7px 12px;
+    background: rgba(255, 180, 84, 0.14);
+    border-bottom: 1px solid var(--line);
+    color: var(--warn);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  #runtimeHint[hidden] { display: none; }
+  #runtimeHint a { color: var(--warn); }
   #toast {
     position: fixed;
     left: 50%;
@@ -174,6 +184,7 @@
   <button id="fullscreen" type="button">全屏</button>
 </header>
 <div id="inputHint" hidden></div>
+<div id="runtimeHint" hidden>未检测到 WebView2 Runtime，当前是 Edge 降级窗口，置顶/贴右不可用。<a href="https://go.microsoft.com/fwlink/p/?LinkId=2124703" target="_blank" rel="noreferrer">安装 WebView2 Runtime</a></div>
 <main id="stage" class="empty">
   <canvas id="screen" width="360" height="780"></canvas>
   <div id="placeholder">正在连接设备…</div>
@@ -202,6 +213,7 @@
   const snapRightButton = document.getElementById('snapRight')
   const placeholder = document.getElementById('placeholder')
   const inputHint = document.getElementById('inputHint')
+  const runtimeHint = document.getElementById('runtimeHint')
   const toastNode = document.getElementById('toast')
 
   let devices = []
@@ -209,10 +221,18 @@
   let serial = params.get('serial') || ''
   const windowSerial = serial
   const embed = params.get('embed') === '1'
+  const fallback = params.get('fallback') === '1'
+  if (fallback) {
+    runtimeHint.hidden = false
+    pinButton.hidden = true
+    snapRightButton.hidden = true
+  }
   if (embed) {
     document.body.classList.add('embed')
-    pinButton.hidden = false
-    snapRightButton.hidden = false
+    if (!fallback) {
+      pinButton.hidden = false
+      snapRightButton.hidden = false
+    }
   }
   // debug=1 时每秒把链路/解码/绘制计数写到宿主 /client-log，用于区分“解码停住”和“画面没重绘”。
   const DEBUG = params.get('debug') === '1'
@@ -793,7 +813,7 @@
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           kind: 'mirror-debug',
-          clientVersion: '0.5.1',
+          clientVersion: '0.6.0',
           serial,
           mode,
           href: location.href,

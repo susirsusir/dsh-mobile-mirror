@@ -124,8 +124,10 @@ export function apply(ctx, config) {
   }
 
   // 独立窗口：窗口进程由宿主 spawn，插件本身仍然只装一个。
+  const packageRoot = dirname(fileURLToPath(import.meta.url))
   const windows = createWindowManager({
-    scriptPath: join(dirname(fileURLToPath(import.meta.url)), 'lib', 'window.jxa'),
+    scriptPath: join(packageRoot, 'lib', 'window.jxa'),
+    helperPath: join(packageRoot, 'lib', 'window-helper', 'DshMobileMirror.Window.exe'),
     stateDir: join(homedir(), '.dsh', 'phone-mirror', 'windows'),
     log: (message) => ctx.logger?.info?.(message),
   })

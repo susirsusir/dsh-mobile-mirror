@@ -3,6 +3,30 @@
 All notable changes to this project. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning is [SemVer](https://semver.org/).
 
+## [0.6.0] — 2026-12-01
+
+### Added
+- Windows 原生独立窗口：`lib/window-helper/DshMobileMirror.Window.exe`（.NET Framework 4.8 +
+  WinForms + WebView2）提供与 macOS `window.jxa` 相同的窗口行为（普通层级、拖动、缩放、
+  位置记忆、置顶、贴右、心跳退出、按 serial 去重）。宿主 `lib/window.js` 按平台选择后端，
+  状态文件协议不变。
+- Windows 缺少 WebView2 Runtime 时自动降级为 Edge `--app` 窗口，并在 `/mirror` 顶部提示
+  安装 WebView2；降级窗口隐藏置顶/贴右。服务端返回 `{fallback:'edge', installUrl}`，
+  客户端提示用户。
+- `npm run build:windows`：在任意带 .NET SDK 的平台上编译 helper 并复制到 `lib/window-helper`；
+  产物随 npm 包分发，x64/ARM64/x86 三种 `WebView2Loader.dll` 分开存放，运行时按进程架构选目录。
+
+### Changed
+- Windows 下自动探测 `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`、
+  `ANDROID_HOME` / `ANDROID_SDK_ROOT` 和 `PATH`；所有 adb/scrcpy 子进程加 `windowsHide`，
+  避免弹出控制台窗口；关闭窗口时用 `taskkill /PID /T /F` 结束进程树。
+- README 增加 Windows 支持矩阵、WebView2 依赖与降级行为；`package.json` 版本 0.6.0。
+
+### Known limitations
+- WebView2 helper 在 macOS 上交叉编译通过，尚未在 Windows 实机跑通；Windows 10 22H2/11、
+  125%/150% DPI、双屏和 ARM64 仍需实机验证。
+- Edge 降级窗口不支持置顶/贴右；关闭时可能需要在 Edge 里手动关标签。
+
 ## [0.5.1] — 2026-12-01
 
 ### Fixed

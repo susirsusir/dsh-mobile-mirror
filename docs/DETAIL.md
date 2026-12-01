@@ -64,19 +64,23 @@ ctx.slots.inject('main', () => ctx.slots.register({
 
 除三个 slot 外，桥接服务还提供一个不依赖 DSH 壳的独立页面 `GET /mirror?serial=<设备>`
 （`lib/mirror.html`，自包含）。`⤢` / `独立窗口` 按钮走 `POST /window/open`，宿主用
-`lib/window.js` spawn `osascript -l JavaScript lib/window.jxa`，开一个普通 AppKit 窗口
-（Titled + Closable + Miniaturizable + Resizable），窗口里用 `WKWebView` 加载
-`/mirror?embed=1`。因此窗口能拖到 DSH 之外、第二块屏，位置会记住；窗口默认是普通层级，
-不置顶，DSH 退出后由心跳（30s）回收，关闭窗口即停止拉流。窗口页的「置顶」通过
-`POST /window/pin` 写 `<stateDir>/<serial>.pin`，helper 轮询后 `setLevel(3/0)`；
-「贴右」通过 `POST /window/snap-right` 写 `.right` 标记，helper 把窗口移到
-`visibleFrame.maxX - width - 12` 并夹紧 y。
+`lib/window.js` 按平台选择后端：macOS spawn `osascript -l JavaScript lib/window.jxa`，
+开一个普通 AppKit 窗口（Titled + Closable + Miniaturizable + Resizable），里面用
+`WKWebView` 加载 `/mirror?embed=1`；Windows spawn `lib/window-helper/DshMobileMirror.Window.exe`，
+开一个普通 WinForms 窗口，里面用 WebView2 加载同一页面。因此窗口能拖到 DSH 之外、第二块屏，
+位置会记住；窗口默认是普通层级，不置顶，DSH 退出后由心跳（30s）回收，关闭窗口即停止拉流。
+窗口页的「置顶」通过 `POST /window/pin` 写 `<stateDir>/<serial>.pin`，helper 轮询后切换
+AppKit 的 `setLevel(3/0)` 或 WinForms 的 `TopMost`；「贴右」通过
+`POST /window/snap-right` 写 `.right` 标记，helper 把窗口移到当前屏幕工作区的右侧
+（macOS `visibleFrame.maxX - width - 12`，Windows `WorkingArea.Right - width - 12`）并夹紧 y。
 
 `/mirror` 和浮窗共用 `/stream`、`/frame.png`、`/tap`、`/key`、`/control`，WebCodecs
 不可用时同样退回 PNG 兜底。DSH 桌面主窗口的 `setWindowOpenHandler` 仍拒绝 `window.open`
 内嵌新窗口并把 http(s) 交给系统浏览器，所以插件不再用 `window.open`；原生窗口的「置顶」
-用 AppKit 浮动层级实现，不依赖 Electron 主进程。独立窗口仅 macOS：`osascript` 是系统自带，
-不需要编译或另装 App。
+由各平台 helper 自己实现，不依赖 Electron 主进程。macOS 用系统自带 `osascript`，不需要编译
+或另装 App；Windows helper 随包分发，依赖系统/Edge 自带的 WebView2 Runtime，缺失时降级为
+Edge `--app` 窗口（无置顶/贴右，页面顶部提示安装）。Linux 目前没有原生窗口后端，
+只能用浏览器打开 `/mirror`。
 
 历史坑（保留备查）：最初把入口注册进 `conversation.header.leading`（契约上确实是"会话标题前的
 全局导航"），但实测这版渲染里该位置不出现，于是退化成自绘浮层贴片——方向错了，用户要的是
@@ -92,7 +96,7 @@ ctx.slots.inject('main', () => ctx.slots.register({
 │     │  GET /stream  (DSPM1 分帧：k/d + Annex-B)      │
 │     │  GET /frame.png /mirror /uitree /health /control │
 │     │  POST /tap /swipe /key /type /control         │
-│     │  POST /window/open → osascript → WKWebView    │
+│     │  POST /window/open → helper → WebView2/WKWebView │
 │  lib/video.js  ──scrcpy server + adb forward──▶ 手机 │
 │  lib/adb.js    ──adb 子进程──▶ 手机                  │
 │  lib/control.js ──输入归属租约（agent ↔ 真人）       │

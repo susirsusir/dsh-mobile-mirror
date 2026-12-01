@@ -76,7 +76,7 @@ for (const [lang, file] of [['en', 'en.json'], ['zh', 'zh.json']]) {
   check(typeof detail === 'string' && await exists(join(root, detail)), `locale/${file} detail path exists`, detail)
 }
 
-const jsFiles = ['index.js', 'client.js', join('scripts', 'selftest.mjs')]
+const jsFiles = ['index.js', 'client.js', join('scripts', 'selftest.mjs'), join('scripts', 'build-windows-helper.mjs')]
 for (const file of await readdir(join(root, 'lib'))) {
   if (file.endsWith('.js')) jsFiles.push(join('lib', file))
 }
@@ -96,6 +96,29 @@ check(iconOk, 'assets/icon-180.png is a 180x180 PNG')
 for (const image of ['docs/media/frame.png']) {
   check(await exists(join(root, image)), `README image exists: ${image}`)
 }
+
+// Optional Windows native-window helper. It is committed so npm users do not need
+// a .NET toolchain, but every file must be present or Windows window opening breaks.
+const helperFiles = [
+  ['DshMobileMirror.Window.exe', 10_000],
+  ['DshMobileMirror.Window.exe.config', 100],
+  ['Microsoft.Web.WebView2.Core.dll', 500_000],
+  ['Microsoft.Web.WebView2.WinForms.dll', 30_000],
+  ['loaders/x64/WebView2Loader.dll', 150_000],
+  ['loaders/arm64/WebView2Loader.dll', 130_000],
+  ['loaders/x86/WebView2Loader.dll', 100_000],
+]
+for (const [file, minimum] of helperFiles) {
+  const path = join(root, 'lib', 'window-helper', file)
+  const info = await stat(path).catch(() => null)
+  check(info !== null && info.size >= minimum, `Windows helper ships ${file}`, info === null ? 'missing' : `${info.size} bytes`)
+}
+
+const helperExe = await readFile(join(root, 'lib', 'window-helper', 'DshMobileMirror.Window.exe')).catch(() => null)
+check(helperExe !== null && helperExe.subarray(0, 2).toString('ascii') === 'MZ', 'Windows helper exe is a PE image')
+const helperLoader = await readFile(join(root, 'lib', 'window-helper', 'loaders', 'x64', 'WebView2Loader.dll')).catch(() => null)
+check(helperLoader !== null && helperLoader.subarray(0, 2).toString('ascii') === 'MZ', 'x64 WebView2 loader is a PE image')
+check(pkg.scripts?.['build:windows'] === 'node scripts/build-windows-helper.mjs', 'package.json has build:windows script')
 
 if (failures > 0) {
   console.error(`\nselftest failed: ${failures}/${checks} checks`)

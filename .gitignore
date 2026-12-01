@@ -3,3 +3,6 @@ node_modules/
 *.log
 *.tgz
 .idea/*
+windows/**/bin/
+windows/**/obj/
+*.user
