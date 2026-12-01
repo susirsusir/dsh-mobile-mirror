@@ -207,7 +207,7 @@
     reads: 0, bytes: 0, records: 0, keys: 0, deltas: 0,
     outputs: 0, draws: 0, pngFrames: 0, starts: 0, stops: 0,
     reconnects: 0, decodeErrors: 0, lastError: null, queue: 0,
-    visibilityResumes: 0, lastReadAt: 0, lastOutputAt: 0,
+    heartbeats: 0, stalls: 0, visibilityResumes: 0, lastReadAt: 0, lastOutputAt: 0,
     status: '', codec: null,
   }
   let mode = 'h264'
@@ -215,6 +215,8 @@
   let controller = null
   let pngTimer = null
   let retryTimer = null
+  let watchdogTimer = null
+  let heartbeatSeen = false
   let toastTimer = null
   let lastOwner = 'human'
   let pinned = false
@@ -336,6 +338,10 @@
             }
             timestamp += 1
             decoder.decode(new EncodedVideoChunk({ type: 'key', timestamp, data: payload }))
+          } else if (type === 0x68) {
+            // 心跳只用于证明连接还活着（手机静止时不会有新帧），不参与解码。
+            debug.heartbeats += 1
+            heartbeatSeen = true
           } else if (type === 0x64 && decoder !== null && decoder.state === 'configured') {
             debug.deltas += 1
             timestamp += 1
@@ -362,6 +368,10 @@
   function stop() {
     debug.stops += 1
     generation += 1
+    if (watchdogTimer !== null) {
+      clearInterval(watchdogTimer)
+      watchdogTimer = null
+    }
     if (controller !== null) {
       controller.abort()
       controller = null
@@ -423,6 +433,24 @@
 
     controller = new AbortController()
     debug.lastReadAt = Date.now()
+    heartbeatSeen = false
+    // 服务端每秒发一个空心跳；4s 连心跳都没有就说明这条 body 已经死了。
+    // 不能只看「有没有新帧」：手机画面静止时本来就没有新帧。
+    if (watchdogTimer !== null) clearInterval(watchdogTimer)
+    watchdogTimer = setInterval(() => {
+      if (gen !== generation || controller === null) return
+      // 老宿主的 /stream 不发心跳；没见到心跳之前不要按 4s 断流，否则静止画面会被
+      // 误判成卡死并无限重连。新宿主第一秒内就会发一个心跳。
+      if (!heartbeatSeen) return
+      if (document.visibilityState !== 'visible') return
+      // 窗口失焦时 WebKit 会主动暂停 body 读取，这时重连也读不到几帧，
+      // 只会变成每 4s 闪一下；交给 pointerdown/focus 的 resumeIfStale 处理。
+      if (!document.hasFocus()) return
+      if (Date.now() - debug.lastReadAt < 4000) return
+      debug.stalls += 1
+      setStatus('画面停滞，恢复中…', 'warn')
+      controller.abort()
+    }, 1000)
     let decoderFailed = false
     setStatus('连接中…', 'idle')
     pumpVideo(base + '/stream?serial=' + encodeURIComponent(serial), controller.signal, () => { decoderFailed = true })
@@ -653,6 +681,10 @@
     if (document.visibilityState === 'visible') resumeIfStale()
   })
   window.addEventListener('focus', resumeIfStale)
+  // WKWebView 在窗口失焦一段时间后会暂停读 body，但页面照样能收到点击。
+  // 用户下一次点画面/按钮时顺手换一条流，避免“点了返回，画面还是上一页”。
+  document.addEventListener('pointerdown', resumeIfStale, true)
+  document.addEventListener('keydown', resumeIfStale, true)
 
   if (DEBUG) {
     setInterval(() => {
@@ -661,7 +693,7 @@
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           kind: 'mirror-debug',
-          clientVersion: '0.4.1',
+          clientVersion: '0.4.2',
           serial,
           mode,
           href: location.href,

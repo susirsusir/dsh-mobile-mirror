@@ -3,6 +3,22 @@
 All notable changes to this project. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning is [SemVer](https://semver.org/).
 
+## [0.4.2] — 2026-12-01
+
+### Fixed
+- `/stream` 退订时机错误：GET 请求的 `request` 在读完请求头时就触发 `close`，订阅被立刻
+  取消，3 秒后视频源被停掉；HTTP 响应还挂着，客户端 reader 永远等不到新数据，画面就停在
+  最后一帧。现在只监听 `response` 的 `close`，连接真断时才退订。
+- 原生窗口失焦后 WKWebView 会暂停读取 `/stream` 的 body，页面仍能收到点击。现在任意
+  `pointerdown` / `keydown` 都会检查最后一次读取时间，超过 1.5s 就换一条新流，点击和
+  画面恢复在同一次交互里完成。
+- `screenrecord` 兜底进程退出后没有回收 `source.session`，订阅者会一直挂在死流上；现在
+  child `exit` 会触发重拉。
+
+### Added
+- 视频源每秒发一个空心跳（记录类型 `0x68`），客户端据此区分“手机画面静止”和“连接已死”；
+  只在窗口可见且聚焦时按 4 秒无心跳重连，避免静止画面被误判。
+
 ## [0.4.1] — 2026-12-01
 
 ### Added
