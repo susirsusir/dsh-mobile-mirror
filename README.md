@@ -7,7 +7,7 @@ A [DeepSeek Harness](https://github.com/deepseek-ai) plugin that puts an **Andro
 
 ![a real frame pulled from the video stream](docs/media/frame.png)
 
-> Status: `0.5.0`, Android only, verified on Android 11 (SDK 30). Host side needs `adb` (Android platform-tools). Nothing here needs root. The current native window is macOS-only; the `/mirror` page itself is platform-neutral, with Windows support on the roadmap.
+> Status: `0.5.1`, Android only, verified on Android 11 (SDK 30). Host side needs `adb` (Android platform-tools). Nothing here needs root. The current native window is macOS-only; the `/mirror` page itself is platform-neutral, with Windows support on the roadmap.
 
 ## 它解决什么
 

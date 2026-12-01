@@ -3,6 +3,12 @@
 All notable changes to this project. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning is [SemVer](https://semver.org/).
 
+## [0.5.1] — 2026-12-01
+
+### Fixed
+- 把 `scripts/` 纳入发布文件，`npm run selftest` 在安装后的包内也能运行；
+  0.5.0 的 tarball 里只有 `package.json` 的 scripts 字段，没有脚本本体。
+
 ## [0.5.0] — 2026-12-01
 
 ### Changed

@@ -1,6 +1,6 @@
 {
   "name": "dsh-mobile-mirror",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "type": "module",
   "description": "DSH plugin: mirror and drive an Android phone in a native window or inside the chat, with UI-tree tools and a human/agent input lease",
   "license": "MIT",
@@ -16,6 +16,7 @@
     "lib",
     "vendor",
     "assets",
+    "scripts",
     "cordis.patch.yml",
     "locale/*.json",
     "docs",
