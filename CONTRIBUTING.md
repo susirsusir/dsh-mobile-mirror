@@ -59,6 +59,10 @@ Checklist:
 
 If the new jar adds or changes a licence obligation, update `licenses/` as well.
 
+## Releasing
+
+See [docs/RELEASE.md](docs/RELEASE.md) for the version bump, packaging, GitHub Release, npm and marketplace checklist.
+
 ## What is welcome
 
 - Bug reports with `DSPM_DEBUG=1` logs and the device's Android version.
