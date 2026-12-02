@@ -74,6 +74,9 @@ AppKit 的 `setLevel(3/0)` 或 WinForms 的 `TopMost`；「贴右」通过
 `POST /window/snap-right` 写 `.right` 标记，helper 把窗口移到当前屏幕工作区的右侧
 （macOS `visibleFrame.maxX - width - 12`，Windows `WorkingArea.Right - width - 12`）并夹紧 y。
 
+`/mirror` 的 H.264 默认在 Web Worker（`lib/mirror-worker.js`）里取流、拆 DSPM1、配置
+`VideoDecoder` 并把帧转成 `ImageBitmap`，主线程只 `drawImage`；worker 加载/解码失败会自动
+回退主线程路径，`?worker=0` 可强制回退。PNG 兜底仍由页面直接轮询 `/frame.png`。
 `/mirror` 和浮窗共用 `/stream`、`/frame.png`、`/tap`、`/key`、`/control`；本机 HTTP 桥带 Origin
 白名单（本机端口 + `dsh-app://app`），`/stream` 和 `/frame.png` 还拒绝 cross-site 读取。WebCodecs
 不可用时同样退回 PNG 兜底。DSH 桌面主窗口的 `setWindowOpenHandler` 仍拒绝 `window.open`

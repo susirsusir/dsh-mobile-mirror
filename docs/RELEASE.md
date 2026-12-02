@@ -2,7 +2,7 @@
 
 这个项目同时有 **DSH 插件包**、**GitHub Release 资产** 和 **npm 包** 三条发布出口。一次发版要把三处对齐；插件市场的条目已经存在时，不需要每次改 PR。
 
-当前版本 **0.7.1**，仓库 `susirsusir/dsh-mobile-mirror`，npm 包 `dsh-mobile-mirror`。
+当前版本 **0.8.0**，仓库 `susirsusir/dsh-mobile-mirror`，npm 包 `dsh-mobile-mirror`。
 
 ```text
 改代码 / 文档

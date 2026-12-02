@@ -7,13 +7,13 @@ A [DeepSeek Harness](https://github.com/deepseek-ai) plugin that puts an **Andro
 
 ![a real frame pulled from the video stream](docs/media/frame.png)
 
-> Status: `0.7.1`, Android only, verified on Android 11 (SDK 30). Host side needs `adb` (Android platform-tools). Nothing here needs root. The native window supports macOS and Windows; Linux currently uses the `/mirror` page in a browser (the page itself is platform-neutral).
+> Status: `0.8.0`, Android only, verified on Android 11 (SDK 30). Host side needs `adb` (Android platform-tools). Nothing here needs root. The native window supports macOS and Windows; Linux currently uses the `/mirror` page in a browser (the page itself is platform-neutral).
 
 ## 它解决什么
 
 手机上跑着一个 App，agent 要"用"它——点按钮、填表单、看结果；同时人也想看见 agent 到底在手机上点了什么。两个需求指向同一条通路，只是消费者不同：
 
-- **人**：连续画面（H.264 硬编码 + WebCodecs 解码，滑动时 18–30fps，静止时自动降到 3–9fps 省电）。
+- **人**：连续画面（H.264 硬编码 + WebCodecs 解码；取流、拆包和解码在 Web Worker 里，主线程只负责绘制和输入；滑动时 18–30fps，静止时自动降到 3–9fps 省电）。
 - **agent**：某一刻的**确定性快照**——控件树 + 必要时一张图。视频塞给模型既慢又贵，控件树通常只有几十行。
 
 `screencap` PNG 只在没有 WebCodecs 的浏览器里兜底。

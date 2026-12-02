@@ -3,6 +3,21 @@
 All notable changes to this project. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning is [SemVer](https://semver.org/).
 
+## [0.8.0] — 2026-12-02
+
+### Added
+- H.264 解码迁移到 Web Worker：`/mirror` 的取流、DSPM1 拆包、`VideoDecoder` 配置和
+  `VideoFrame → ImageBitmap` 转换都在 worker 内完成，主线程只负责 `drawImage` 和输入。
+- Worker 不可用、脚本加载失败、解码器配置失败时自动回退主线程；`?worker=0` 可强制旧路径。
+- 调试日志新增 `worker`/`workerReady`/`ua` 字段，便于区分 worker 解码与主线程回退。
+
+### Changed
+- `/mirror-worker.js` 由宿主提供（同源、no-store），worker 每秒回报 reads/outputs/queue 等统计。
+
+### Known limitations
+- 绘制仍在主线程，尚未使用 `OffscreenCanvas`；Worker 解码在 Chrome/WebView2 与 WKWebView
+  已实测出画，但长时间运行、弱网和切后台恢复未做回归。
+
 ## [0.7.1] — 2026-12-01
 
 ### Security

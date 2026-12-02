@@ -326,6 +326,12 @@
     status: '', codec: null,
   }
   let mode = 'h264'
+  const USE_WORKER = params.get('worker') !== '0'
+  let worker = null
+  let workerReady = false
+  let workerFailed = false
+  let workerPending = null
+  let workerRun = 0
   let generation = 0
   let controller = null
   let pngTimer = null
@@ -402,14 +408,16 @@
   }
 
   function drawFrame(frame) {
-    if (screenCanvas.width !== frame.displayWidth || screenCanvas.height !== frame.displayHeight) {
-      screenCanvas.width = frame.displayWidth
-      screenCanvas.height = frame.displayHeight
+    const width = frame.displayWidth || frame.width
+    const height = frame.displayHeight || frame.height
+    if (screenCanvas.width !== width || screenCanvas.height !== height) {
+      screenCanvas.width = width
+      screenCanvas.height = height
     }
     const context = screenCanvas.getContext('2d')
     if (context !== null) context.drawImage(frame, 0, 0, screenCanvas.width, screenCanvas.height)
     debug.draws += 1
-    frame.close()
+    frame.close?.()
     stage.classList.remove('empty')
   }
 
@@ -509,6 +517,11 @@
   function stop() {
     debug.stops += 1
     generation += 1
+    if (worker !== null) {
+      workerRun += 1
+      workerPending = null
+      worker.postMessage({ type: 'stop' })
+    }
     if (watchdogTimer !== null) {
       clearInterval(watchdogTimer)
       watchdogTimer = null
@@ -525,6 +538,133 @@
       clearTimeout(retryTimer)
       retryTimer = null
     }
+  }
+
+  function workerSupported() {
+    return USE_WORKER && !workerFailed && typeof Worker === 'function' && typeof createImageBitmap === 'function'
+  }
+
+  function sendWorkerStart() {
+    if (worker === null || workerPending === null) return
+    const pending = workerPending
+    workerPending = null
+    worker.postMessage({ type: 'start', url: pending.url, runId: pending.run })
+  }
+
+  function onWorkerMessage(event) {
+    const message = event.data || {}
+    if (message.runId !== undefined && message.runId !== workerRun) return
+    if (message.type === 'ready') {
+      workerReady = true
+      if (message.caps && message.caps.videoDecoder === false) {
+        workerFailed = true
+        try { worker?.terminate() } catch { /* noop */ }
+        worker = null
+        workerReady = false
+        start()
+        return
+      }
+      sendWorkerStart()
+      return
+    }
+    if (message.type === 'status') {
+      setStatus(message.text, message.tone)
+      return
+    }
+    if (message.type === 'frame') {
+      if (message.bitmap) drawFrame(message.bitmap)
+      else if (message.frame) drawFrame(message.frame)
+      return
+    }
+    if (message.type === 'stats') {
+      const stats = message.stats || {}
+      for (const key of ['reads', 'bytes', 'records', 'keys', 'deltas', 'outputs', 'heartbeats', 'decodeErrors', 'queue', 'droppedFrames']) {
+        if (Number.isFinite(stats[key])) debug[key] = stats[key]
+      }
+      if (Number.isFinite(stats.lastReadAt)) debug.lastReadAt = stats.lastReadAt
+      if (Number.isFinite(stats.lastOutputAt)) debug.lastOutputAt = stats.lastOutputAt
+      if (typeof stats.codec === 'string') debug.codec = stats.codec
+      if (stats.lastError) debug.lastError = stats.lastError
+      if (stats.heartbeats > 0) heartbeatSeen = true
+      return
+    }
+    if (message.type === 'fallback') {
+      mode = 'png'
+      setStatus('H.264 不可用，改用 PNG 兜底', 'warn')
+      stop()
+      startPng()
+      return
+    }
+    if (message.type === 'error') {
+      debug.decodeErrors += 1
+      debug.lastError = message.message || message.reason || 'worker error'
+      if (message.reason === 'decode') {
+        workerFailed = true
+        mode = 'png'
+        stop()
+        startPng()
+      } else {
+        setStatus('连接断开，重试中…', 'warn')
+        debug.reconnects += 1
+        if (retryTimer !== null) clearTimeout(retryTimer)
+        retryTimer = setTimeout(() => { retryTimer = null; start() }, 1200)
+      }
+      return
+    }
+    if (message.type === 'end') {
+      setStatus('连接断开，重试中…', 'warn')
+      debug.reconnects += 1
+      if (retryTimer !== null) clearTimeout(retryTimer)
+      retryTimer = setTimeout(() => { retryTimer = null; start() }, 1200)
+    }
+  }
+
+  function ensureWorker() {
+    if (worker !== null) return true
+    if (!workerSupported()) return false
+    try {
+      worker = new Worker(base + '/mirror-worker.js')
+      worker.onmessage = onWorkerMessage
+      worker.onerror = (event) => {
+        workerFailed = true
+        debug.lastError = 'worker: ' + (event.message || 'load failed')
+        try { worker?.terminate() } catch { /* noop */ }
+        worker = null
+        workerReady = false
+        workerPending = null
+        start()
+      }
+      worker.postMessage({ type: 'visibility', visible: document.visibilityState === 'visible', focused: document.hasFocus() })
+      return true
+    } catch (error) {
+      workerFailed = true
+      debug.lastError = 'worker: ' + String((error && error.message) || error)
+      return false
+    }
+  }
+
+  function startWorkerStream() {
+    debug.starts += 1
+    stop()
+    if (serial === '') {
+      stage.classList.add('empty')
+      return
+    }
+    stage.classList.remove('empty')
+    if (mode === 'png') {
+      startPng()
+      return
+    }
+    if (!ensureWorker()) {
+      start()
+      return
+    }
+    debug.lastReadAt = Date.now()
+    heartbeatSeen = false
+    setStatus('连接中…', 'idle')
+    const run = ++workerRun
+    workerPending = { run, url: base + '/stream?serial=' + encodeURIComponent(serial) }
+    if (workerReady) sendWorkerStart()
   }
 
   function startPng() {
@@ -553,6 +693,10 @@
   }
 
   function start() {
+    if (workerSupported() && mode === 'h264') {
+      startWorkerStream()
+      return
+    }
     debug.starts += 1
     stop()
     if (serial === '') {
@@ -1044,7 +1188,7 @@
   })
 
   function resumeIfStale() {
-    if (controller === null || retryTimer !== null) return
+    if ((controller === null && worker === null) || retryTimer !== null) return
     if (Date.now() - debug.lastReadAt <= 1500) return
     // 窗口重新可见/获得焦点：WebKit 很可能把旧的 body 流挂起了，直接换一条新流。
     // 注意不要按「多久没新字节」做定时看门狗：手机画面静止时本来就没有新帧。
@@ -1052,10 +1196,18 @@
     start()
   }
 
+  function postWorkerVisibility() {
+    if (worker !== null) {
+      worker.postMessage({ type: 'visibility', visible: document.visibilityState === 'visible', focused: document.hasFocus() })
+    }
+  }
+
   document.addEventListener('visibilitychange', () => {
+    postWorkerVisibility()
     if (document.visibilityState === 'visible') resumeIfStale()
   })
-  window.addEventListener('focus', resumeIfStale)
+  window.addEventListener('focus', () => { postWorkerVisibility(); resumeIfStale() })
+  window.addEventListener('blur', postWorkerVisibility)
   // WKWebView 在窗口失焦一段时间后会暂停读 body，但页面照样能收到点击。
   // 用户下一次点画面/按钮时顺手换一条流，避免“点了返回，画面还是上一页”。
   document.addEventListener('pointerdown', resumeIfStale, true)
@@ -1068,10 +1220,13 @@
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           kind: 'mirror-debug',
-          clientVersion: '0.7.1',
+          clientVersion: '0.8.0',
           serial,
           mode,
           href: location.href,
+          ua: navigator.userAgent,
+          worker: worker !== null && !workerFailed,
+          workerReady,
           visibility: document.visibilityState,
           focused: document.hasFocus(),
           lastReadAgeMs: debug.lastReadAt === 0 ? -1 : Date.now() - debug.lastReadAt,
@@ -1118,7 +1273,7 @@
       fetch(base + '/client-log', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ kind: 'worker-spike', clientVersion: '0.7.1', href: location.href, serial, ua: navigator.userAgent, main, worker: payload }),
+        body: JSON.stringify({ kind: 'worker-spike', clientVersion: '0.8.0', href: location.href, serial, ua: navigator.userAgent, main, worker: payload }),
       }).catch(() => {})
       worker.terminate()
     }
