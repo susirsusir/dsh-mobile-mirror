@@ -10,3 +10,8 @@
         frameIntervalMs: 200
         # 不带 serial 参数时使用的设备。
         defaultSerial: ''
+        # iOS 投屏 sidecar（pymobiledevice3 + PyAV，单独安装，GPL）。
+        # 留空时用 ~/.dsh/phone-mirror/ios-bridge/ios_bridge.py 或环境变量 PHONE_MIRROR_IOS_BRIDGE。
+        iosBridge: ''
+        # 运行 sidecar 的 Python；留空用 python3 或 PHONE_MIRROR_IOS_PYTHON。
+        iosPython: ''

@@ -3,6 +3,28 @@
 All notable changes to this project. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning is [SemVer](https://semver.org/).
 
+## [0.9.0] — 2026-12-02
+
+### Added
+- iOS（CoreDevice）投屏入口：`/ios` 页面、`/ios/devices|status|codec|stream|open|close` 代理，
+  以及触控/按键/旋转接口；HEVC 由 WebCodecs `VideoDecoder` 解码。
+- 侧栏设备页新增 iPhone 分区；`/window/open` 接受 `platform:"ios"`，用同一套原生窗口打开
+  `/ios?serial=<UDID>`（macOS WKWebView / Windows WebView2）。
+- `lib/ios.js`：usbmux 设备发现、外部 sidecar 进程管理（就绪握手/超时/清理）、流与输入代理。
+- `iosBridge` / `iosPython` 配置项；`docs/IOS.md` 记录安装、能力和故障排查。
+- 启动失败的可操作提示：未信任电脑、未开开发者模式、iOS < 27、开发者镜像/隧道失败、
+  usbmuxd/Apple Mobile Device Service 异常、Python 依赖缺失、启动超时。
+- HEVC 解码提示：Windows 缺 HEVC 扩展、WebView 无 WebCodecs、硬件解码配置失败时自动降级。
+
+### Changed
+- 插件描述和 README 从「Android only」改为 Android + 实验性 iPhone。
+
+### Known limitations
+- iOS 需要 27+ 和外部 GPL sidecar（pymobiledevice3 + PyAV），sidecar 不随 MIT 包分发。
+- 第一版没有音频、键盘/文本输入、无线配对；Windows 的 HEVC 解码依赖系统 HEVC 扩展。
+- 当前测试机是 iOS 18.2 的 iPhone，低于 iOS 27，只验证了版本不满足/未信任等错误提示；
+  真实 HEVC 出画、触控和原生窗口仍需 iOS 27+ 真机验证。
+
 ## [0.8.0] — 2026-12-02
 
 ### Added

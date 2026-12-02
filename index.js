@@ -33,6 +33,7 @@ import {
 import { ControlLockedError, createControlStore } from './lib/control.js'
 import { startPanelServer } from './lib/server.js'
 import { createWindowManager } from './lib/window.js'
+import { createIosManager } from './lib/ios.js'
 
 export const name = 'phone-mirror'
 export const inject = ['tools']
@@ -135,6 +136,14 @@ export function apply(ctx, config) {
   state.openWindow = (serial, url) => windows.open(serial, url)
   state.windowManager = windows
 
+  // iOS 走外部 sidecar（pymobiledevice3 + PyAV，GPL，单独分发）；插件只代理。
+  const ios = createIosManager({
+    bridgePath: config?.iosBridge ?? '',
+    python: config?.iosPython ?? '',
+    log: (message) => ctx.logger?.info?.(message),
+  })
+  state.ios = ios
+
   // 客户端插件清单（只读诊断）：侧栏入口消失时先看这里，确认 host 到底有没有把本插件编进 graph。
   try {
     const names = ['clientModules', 'webServer', 'webApp', 'loader', 'server']
@@ -190,6 +199,7 @@ export function apply(ctx, config) {
     return () => {
       disposed = true
       windows.closeAll()
+      ios.closeAll()
       void handle?.close()
     }
   })

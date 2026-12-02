@@ -1,0 +1,590 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>iPhone 镜像</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='9' y='3' width='14' height='26' rx='3' fill='%234c8dff'/%3E%3C/svg%3E">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #111318;
+    --panel: #1a1d24;
+    --line: rgba(255,255,255,0.11);
+    --text: #e8ecf3;
+    --muted: #8e99ac;
+    --accent: #4c8dff;
+    --warn: #d9a13b;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: flex; flex-direction: column;
+    background: var(--bg); color: var(--text);
+    font: 13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+    overflow: hidden;
+  }
+  header {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 10px; border-bottom: 1px solid var(--line);
+    flex: 0 0 auto; min-height: 48px;
+  }
+  .brand { font-weight: 600; white-space: nowrap; }
+  .device { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .spacer { flex: 1 1 auto; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line);
+    color: var(--muted); font-size: 11px; white-space: nowrap;
+  }
+  .chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+  .chip.ok { color: #79d39b; border-color: rgba(121,211,155,0.35); }
+  .chip.ok::before { background: #79d39b; }
+  .chip.bad { color: var(--warn); border-color: rgba(217,161,59,0.4); }
+  .chip.bad::before { background: var(--warn); }
+  button {
+    appearance: none; border: 1px solid var(--line); background: transparent;
+    color: var(--text); border-radius: 8px; padding: 5px 9px;
+    font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap;
+  }
+  button:hover { background: rgba(255,255,255,0.07); }
+  button:disabled { opacity: 0.4; cursor: default; }
+  button.primary { background: var(--accent); border-color: transparent; color: #fff; }
+  #stage {
+    flex: 1 1 auto; min-height: 0; position: relative;
+    display: flex; align-items: center; justify-content: center;
+    background: #000; overflow: hidden;
+  }
+  #screen {
+    display: block; max-width: 100%; max-height: 100%;
+    width: auto; height: auto; touch-action: none; user-select: none;
+    cursor: crosshair;
+  }
+  #placeholder {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 10px;
+    color: var(--muted); text-align: center; padding: 24px; pointer-events: none;
+  }
+  #placeholder strong { color: var(--text); font-size: 14px; font-weight: 600; }
+  #hint {
+    display: none; margin: 0; padding: 8px 12px;
+    border-top: 1px solid var(--line); background: rgba(217,161,59,0.10);
+    color: #e8c37a; font-size: 12px; line-height: 1.55; flex: 0 0 auto;
+  }
+  #hint.show { display: block; }
+  footer {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    padding: 8px 10px; border-top: 1px solid var(--line); flex: 0 0 auto;
+  }
+  footer .grow { flex: 1 1 auto; }
+  footer .owner { color: var(--muted); font-size: 11px; }
+  body.embed .brand { display: none; }
+  body.embed #fullscreen { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">iPhone 镜像</span>
+  <select id="device" title="iPhone" style="max-width:150px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:5px 7px;font:inherit;font-size:12px">
+    <option value="">正在查找…</option>
+  </select>
+  <span id="status" class="chip">未连接</span>
+  <span class="spacer"></span>
+  <button id="reconnect" title="重新连接">重连</button>
+  <button id="fullscreen" title="全屏">全屏</button>
+</header>
+<div id="stage">
+  <canvas id="screen" width="390" height="844"></canvas>
+  <div id="placeholder">
+    <strong id="placeholderTitle">正在连接 iPhone…</strong>
+    <span id="placeholderText">首次连接需要挂载开发者镜像，请保持手机解锁。</span>
+  </div>
+</div>
+<p id="hint"></p>
+<footer>
+  <button id="home">主屏</button>
+  <button id="recents">多任务</button>
+  <button id="volumeUp">音量+</button>
+  <button id="volumeDown">音量−</button>
+  <button id="lock">电源</button>
+  <button id="rotate">旋转</button>
+  <span class="grow"></span>
+  <span class="owner" id="owner">iPhone</span>
+</footer>
+<script>
+(() => {
+  'use strict'
+  const params = new URLSearchParams(location.search)
+  const embed = params.get('embed') === '1'
+  const manual = params.get('manual') === '1'
+  if (embed) document.body.classList.add('embed')
+
+  const $ = (id) => document.getElementById(id)
+  const deviceSelect = $('device')
+  const statusChip = $('status')
+  const canvas = $('screen')
+  const ctx = canvas.getContext('2d', { alpha: false })
+  const placeholder = $('placeholder')
+  const placeholderTitle = $('placeholderTitle')
+  const placeholderText = $('placeholderText')
+  const hint = $('hint')
+  const owner = $('owner')
+
+  let serial = params.get('serial') || ''
+  let sessionOpen = false
+  let starting = false
+  let generation = 0
+  let abort = null
+  let decoder = null
+  let codec = ''
+  let description = ''
+  let rotation = 0
+  let videoWidth = 0
+  let videoHeight = 0
+  let bootstrapped = false
+  let lastPts = 0
+  let lastMoveSentAt = 0
+  let pointer = null
+  let statusTimer = null
+  let checkTimer = null
+
+  const api = (path) => path
+  const base = ''
+
+  function setStatus(text, tone) {
+    statusChip.textContent = text
+    statusChip.className = 'chip' + (tone ? ' ' + tone : '')
+  }
+
+  function showHint(text) {
+    hint.textContent = text
+    hint.classList.toggle('show', Boolean(text))
+  }
+
+  function showPlaceholder(title, text) {
+    placeholder.style.display = 'flex'
+    placeholderTitle.textContent = title
+    placeholderText.textContent = text
+  }
+
+  function hidePlaceholder() {
+    placeholder.style.display = 'none'
+  }
+
+  async function jsonFetch(path, options) {
+    const response = await fetch(api(path), options)
+    let body = null
+    try { body = await response.json() } catch {}
+    if (!response.ok || body?.ok === false) {
+      const message = body?.message || body?.error || ('HTTP ' + response.status)
+      const error = new Error(message)
+      error.status = response.status
+      error.code = body?.error || ''
+      error.hint = body?.details?.hint || body?.hint || ''
+      throw error
+    }
+    return body
+  }
+
+  function b64bytes(value) {
+    const raw = atob(String(value || ''))
+    const out = new Uint8Array(raw.length)
+    for (let i = 0; i < raw.length; i += 1) out[i] = raw.charCodeAt(i)
+    return out
+  }
+
+  function applyRotation() {
+    const rot = ((rotation % 360) + 360) % 360
+    const rotated = rot === 90 || rot === 270
+    const w = videoWidth > 0 ? videoWidth : 390
+    const h = videoHeight > 0 ? videoHeight : 844
+    canvas.width = rotated ? h : w
+    canvas.height = rotated ? w : h
+  }
+
+  function draw(frame) {
+    const w = frame.displayWidth || frame.codedWidth
+    const h = frame.displayHeight || frame.codedHeight
+    if (w > 0 && h > 0 && (w !== videoWidth || h !== videoHeight)) {
+      videoWidth = w
+      videoHeight = h
+      applyRotation()
+    }
+    if (canvas.width === 0 || canvas.height === 0) return
+    const rot = ((rotation % 360) + 360) % 360
+    ctx.save()
+    ctx.fillStyle = '#000'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.translate(canvas.width / 2, canvas.height / 2)
+    if (rot !== 0) ctx.rotate((rot * Math.PI) / 180)
+    ctx.drawImage(frame, -w / 2, -h / 2, w, h)
+    ctx.restore()
+    hidePlaceholder()
+  }
+
+  function decoderHint() {
+    if (/Windows/i.test(navigator.userAgent)) {
+      return 'Windows 的 WebView2 需要系统 HEVC 视频扩展；也可以先改用 macOS 原生窗口验证。'
+    }
+    return '当前 WebView 的 HEVC 解码器不可用；请用系统原生窗口（⤢）打开，而不是旧浏览器标签页。'
+  }
+
+  function configureDecoder(info) {
+    if (typeof VideoDecoder !== 'function') {
+      const error = new Error('当前 WebView 没有 WebCodecs，无法解码 iPhone 的 HEVC 画面。')
+      error.hint = decoderHint()
+      throw error
+    }
+    if (!info.codec || !info.description) {
+      const error = new Error('sidecar 没有返回 HEVC 解码参数。')
+      error.hint = '重启 iOS 投屏；如果仍为空，检查 sidecar 版本是否支持 /codec 的 description 字段。'
+      throw error
+    }
+    codec = info.codec
+    description = info.description
+    if (info.display?.width > 0 && info.display?.height > 0) {
+      videoWidth = Number(info.display.width)
+      videoHeight = Number(info.display.height)
+    }
+    rotation = Number(info.display?.rotation ?? info.rotation ?? rotation) || 0
+    applyRotation()
+    if (decoder !== null) {
+      try { decoder.close() } catch {}
+    }
+    const make = (hardwareAcceleration) => new VideoDecoder({
+      output: (frame) => {
+        try { draw(frame) } finally { frame.close() }
+      },
+      error: (error) => {
+        showHint(['HEVC 解码失败：' + (error?.message || error), decoderHint()].join('\n'))
+        setStatus('解码失败', 'bad')
+      },
+    })
+    const config = (hardwareAcceleration) => ({
+      codec, description: b64bytes(description), optimizeForLatency: true, hardwareAcceleration,
+    })
+    try {
+      decoder = make('prefer-hardware')
+      decoder.configure(config('prefer-hardware'))
+    } catch (first) {
+      try { decoder?.close() } catch {}
+      try {
+        decoder = make('no-preference')
+        decoder.configure(config('no-preference'))
+      } catch (second) {
+        const error = new Error('HEVC 解码器配置失败：' + (second?.message || second))
+        error.hint = decoderHint()
+        throw error
+      }
+    }
+  }
+
+  async function start() {
+    if (serial === '') return
+    stopStream(true)
+    const my = ++generation
+    bootstrapped = false
+    setStatus('连接中', '')
+    showPlaceholder('正在连接 iPhone…', '首次连接需要挂载开发者镜像，请保持手机解锁。')
+    try {
+      const status = await jsonFetch('/ios/status?serial=' + encodeURIComponent(serial))
+      sessionOpen = status.open === true
+      if (!sessionOpen) {
+        if (status.bridge && status.bridge.configured === false) {
+          throw new Error(status.bridge.hint || '未安装 iOS 投屏 sidecar。')
+        }
+        starting = true
+        setStatus('启动中', '')
+        showPlaceholder('正在启动 iOS 投屏…', '首次连接需要挂载开发者镜像，最长可能需要一分钟。')
+        await jsonFetch('/ios/open', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ serial }),
+        })
+        starting = false
+        sessionOpen = true
+      }
+      if (my !== generation) return
+      const info = await jsonFetch('/ios/codec?serial=' + encodeURIComponent(serial))
+      configureDecoder(info)
+      if (info.display?.width > 0) {
+        owner.textContent = (info.deviceName || 'iPhone') + (info.productVersion ? ' · iOS ' + info.productVersion : '')
+      }
+      const controller = new AbortController()
+      abort = controller
+      const response = await fetch('/ios/stream?serial=' + encodeURIComponent(serial), { signal: controller.signal, cache: 'no-store' })
+      if (!response.ok || !response.body) throw new Error('iPhone 视频流不可用（HTTP ' + response.status + '）')
+      setStatus('已连接 · HEVC', 'ok')
+      hidePlaceholder()
+      const reader = response.body.getReader()
+      let buffer = new Uint8Array(0)
+      const view = new DataView(new ArrayBuffer(4))
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (my !== generation) return
+        if (!value) continue
+        const merged = buffer.length ? concat(buffer, value) : value
+        let offset = 0
+        while (merged.length - offset >= 4) {
+          view.setUint8(0, merged[offset]); view.setUint8(1, merged[offset + 1]); view.setUint8(2, merged[offset + 2]); view.setUint8(3, merged[offset + 3])
+          const size = view.getUint32(0)
+          if (size < 1 || size > 8 * 1024 * 1024) { offset = -1; break }
+          if (merged.length - offset < 4 + size) break
+          const packet = merged.subarray(offset + 4, offset + 4 + size)
+          offset += 4 + size
+          const type = packet[0]
+          if (type === 3 || type === 4) {
+            try {
+              const info2 = JSON.parse(new TextDecoder().decode(packet.subarray(1)))
+              const nextRotation = type === 4 ? info2.rotation : info2.display?.rotation
+              if (Number.isFinite(nextRotation)) {
+                rotation = nextRotation
+                applyRotation()
+              }
+              if (type === 3 && info2.display?.width > 0) {
+                videoWidth = Number(info2.display.width)
+                videoHeight = Number(info2.display.height)
+                if (info2.codec && info2.description && (info2.codec !== codec || info2.description !== description)) {
+                  configureDecoder(info2)
+                }
+                applyRotation()
+              }
+            } catch {}
+            continue
+          }
+          const isKey = type !== 1
+          if (!bootstrapped) {
+            if (!isKey) continue
+            bootstrapped = true
+          }
+          const pts = Math.max(lastPts + 1, Math.round(performance.now() * 1000))
+          lastPts = pts
+          try {
+            decoder.decode(new EncodedVideoChunk({ type: isKey ? 'key' : 'delta', timestamp: pts, data: packet.subarray(1) }))
+          } catch (error) {
+            showHint('解码入队失败：' + (error?.message || error))
+            break
+          }
+        }
+        buffer = offset > 0 ? merged.subarray(offset) : (offset === 0 ? merged : new Uint8Array(0))
+        if (decoder.decodeQueueSize > 24) {
+          try { await decoder.flush() } catch {}
+        }
+      }
+    } catch (error) {
+      if (error?.name === 'AbortError') return
+      if (my !== generation) return
+      setStatus('连接失败', 'bad')
+      const message = error?.message || String(error)
+      showPlaceholder('iPhone 镜像未连接', message)
+      showHint([message, error?.hint].filter(Boolean).join('\n'))
+    } finally {
+      starting = false
+    }
+  }
+
+  function concat(a, b) {
+    const out = new Uint8Array(a.length + b.length)
+    out.set(a, 0)
+    out.set(b, a.length)
+    return out
+  }
+
+  function stopStream(silent) {
+    generation += 1
+    if (abort !== null) { try { abort.abort() } catch {}; abort = null }
+    if (decoder !== null) {
+      try { decoder.close() } catch {}
+      decoder = null
+    }
+    bootstrapped = false
+    if (!silent) setStatus('未连接', '')
+  }
+
+  /** 屏幕坐标换算：考虑 object-fit: contain 的留白和当前旋转。 */
+  function screenPoint(event) {
+    const rect = canvas.getBoundingClientRect()
+    if (rect.width === 0 || rect.height === 0) return null
+    const scale = Math.min(rect.width / canvas.width, rect.height / canvas.height)
+    const w = canvas.width * scale
+    const h = canvas.height * scale
+    const left = rect.left + (rect.width - w) / 2
+    const top = rect.top + (rect.height - h) / 2
+    const x = (event.clientX - left) / w
+    const y = (event.clientY - top) / h
+    if (x < 0 || x > 1 || y < 0 || y > 1) return null
+    return { x: Math.round(x * 65535), y: Math.round(y * 65535), nx: x, ny: y }
+  }
+
+  async function postInput(path, body) {
+    try {
+      await jsonFetch(path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ serial, ...body }),
+      })
+    } catch (error) {
+      showHint('操作失败：' + (error?.message || error))
+    }
+  }
+
+  canvas.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return
+    const point = screenPoint(event)
+    if (point === null) return
+    canvas.setPointerCapture?.(event.pointerId)
+    pointer = { id: event.pointerId, startX: point.x, startY: point.y, moved: false }
+    void postInput('/ios/touch', { type: 'contact', x: point.x, y: point.y })
+  })
+
+  canvas.addEventListener('pointermove', (event) => {
+    if (pointer === null || pointer.id !== event.pointerId) return
+    const point = screenPoint(event)
+    if (point === null) return
+    if (Math.abs(point.x - pointer.startX) > 100 || Math.abs(point.y - pointer.startY) > 100) pointer.moved = true
+    const now = Date.now()
+    if (now - lastMoveSentAt < 16) return
+    lastMoveSentAt = now
+    void postInput('/ios/touch', { type: 'contact', x: point.x, y: point.y })
+  })
+
+  canvas.addEventListener('pointerup', (event) => {
+    if (pointer === null || pointer.id !== event.pointerId) return
+    const point = screenPoint(event) || pointer
+    pointer = null
+    try { canvas.releasePointerCapture?.(event.pointerId) } catch {}
+    void postInput('/ios/touch', { type: 'release', x: point.x, y: point.y })
+  })
+
+  canvas.addEventListener('pointercancel', () => {
+    if (pointer === null) return
+    void postInput('/ios/touch', { type: 'release', x: pointer.startX, y: pointer.startY })
+    pointer = null
+  })
+
+  canvas.addEventListener('wheel', (event) => {
+    event.preventDefault()
+    const point = screenPoint(event)
+    if (point === null) return
+    void postInput('/ios/key', {
+      scroll: { x: point.nx, y: point.ny, dx: event.deltaX / 100, dy: event.deltaY / 100 },
+    })
+  }, { passive: false })
+
+  function button(name, state = 'press') {
+    return postInput('/ios/button', { name, state })
+  }
+
+  $('home').addEventListener('click', () => void button('home'))
+  $('recents').addEventListener('click', () => void postInput('/ios/key', { recents: true }))
+  $('volumeUp').addEventListener('click', () => void button('volume-up'))
+  $('volumeDown').addEventListener('click', () => void button('volume-down'))
+  $('lock').addEventListener('click', () => void button('lock'))
+  $('rotate').addEventListener('click', async () => {
+    try {
+      await jsonFetch('/ios/rotate', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ serial, direction: rotation === 90 ? 'left' : 'right' }),
+      })
+    } catch (error) { showHint('旋转失败：' + (error?.message || error)) }
+  })
+
+  $('reconnect').addEventListener('click', () => { stopStream(true); void start() })
+  $('fullscreen').addEventListener('click', async () => {
+    try {
+      if (!document.fullscreenElement) await document.documentElement.requestFullscreen()
+      else await document.exitFullscreen()
+    } catch {}
+  })
+
+  deviceSelect.addEventListener('change', () => {
+    const next = deviceSelect.value
+    if (next !== '') { serial = next; void start() }
+  })
+
+  async function loadDevices() {
+    try {
+      const body = await jsonFetch('/ios/devices')
+      const devices = Array.isArray(body.devices) ? body.devices : []
+      const current = serial
+      deviceSelect.textContent = ''
+      if (body.bridge?.configured === false) {
+        setStatus('缺少 sidecar', 'bad')
+        showPlaceholder('未安装 iOS 投屏 sidecar', body.bridge.hint || '安装 pymobiledevice3 和 PyAV 后放入 ios_bridge.py。')
+        showHint(body.bridge.hint || '')
+        const option = document.createElement('option')
+        option.value = current
+        option.textContent = '没有 iPhone'
+        deviceSelect.appendChild(option)
+        deviceSelect.value = current
+        return
+      }
+      if (devices.length === 0) {
+        const option = document.createElement('option')
+        option.value = current
+        option.textContent = '没有 iPhone'
+        deviceSelect.appendChild(option)
+        deviceSelect.value = current
+        if (body.error) {
+          setStatus('USB 服务异常', 'bad')
+          showPlaceholder('没有找到 iPhone', body.error)
+          showHint([body.error, body.hint].filter(Boolean).join('\n'))
+        } else {
+          setStatus('没有 iPhone', 'bad')
+          showPlaceholder('没有找到 iPhone', '用 USB 连接 iPhone，解锁并信任本机后重试。')
+        }
+        if (manual && current !== '') void start()
+        return
+      }
+      for (const item of devices) {
+        const option = document.createElement('option')
+        option.value = item.serial
+        option.textContent = item.model + (item.productVersion ? ' · iOS ' + item.productVersion : '') + ' · ' + item.serial.slice(-6)
+        deviceSelect.appendChild(option)
+      }
+      if (current === '' || !devices.some((item) => item.serial === current)) serial = devices[0].serial
+      deviceSelect.value = serial
+      const selected = devices.find((item) => item.serial === serial)
+      const major = Number.parseInt(String(selected?.productVersion || '').split('.')[0], 10)
+      if (Number.isFinite(major) && major > 0 && major < 27) {
+        setStatus('需要 iOS 27', 'bad')
+        showPlaceholder('这台 iPhone 是 iOS ' + selected.productVersion, 'CoreDevice 实时投屏需要 iOS 27 及以上；当前系统无法出画。')
+        showHint('当前 iPhone 系统为 iOS ' + selected.productVersion + '，低于 sidecar 要求的 iOS 27。')
+        return
+      }
+      if (!sessionOpen) void start()
+    } catch (error) {
+      setStatus('未连接', 'bad')
+      showHint(['读取 iPhone 失败：' + (error?.message || error), error?.hint].filter(Boolean).join('\n'))
+      if (error?.code === 'IOS_UNAVAILABLE') showPlaceholder('iOS 投屏不可用', error.message)
+    }
+  }
+
+  async function pollStatus() {
+    if (serial === '') return
+    try {
+      const status = await jsonFetch('/ios/status?serial=' + encodeURIComponent(serial))
+      sessionOpen = status.open === true
+      if (status.codec && status.open) setStatus('已连接 · HEVC', 'ok')
+      else if (status.status === 'failed') {
+        setStatus('已断开', 'bad')
+        showHint(status.error || 'iPhone 投屏进程已退出。')
+      }
+    } catch {}
+  }
+
+  void loadDevices()
+  statusTimer = setInterval(pollStatus, 3000)
+  checkTimer = setInterval(() => {
+    if (!sessionOpen && !starting && serial !== '') void loadDevices()
+  }, 5000)
+  window.addEventListener('beforeunload', () => {
+    clearInterval(statusTimer)
+    clearInterval(checkTimer)
+    stopStream(true)
+  })
+})()
+</script>
+</body>
+</html>

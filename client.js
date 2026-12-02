@@ -21,11 +21,11 @@ window.__ModuleLoader__.load({
      * 让宿主 spawn 一个原生窗口（不是浏览器标签页）。
      * 宿主没更新时接口不存在，这里抛错，由调用方显示提示。
      */
-    async function requestNativeWindow(base, serial) {
+    async function requestNativeWindow(base, serial, platform = 'android') {
       const response = await fetch(`${base}/window/open`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ serial }),
+        body: JSON.stringify({ serial, platform }),
       })
       let payload = null
       try {
@@ -40,7 +40,7 @@ window.__ModuleLoader__.load({
     }
 
     const NS = 'phone-mirror'
-    const CLIENT_VERSION = '0.8.0'
+    const CLIENT_VERSION = '0.9.0'
     /** 侧栏面板 id：`main` 槽用 key、`sidebar.panellist` 槽用 id，两者同值才能联动。 */
     const PANEL_ID = 'phone-mirror'
 
@@ -109,6 +109,11 @@ window.__ModuleLoader__.load({
       'page.agentChip': 'agent driving',
       'page.hint': 'The mirror can float inside DSH, or open as a native window you can drag anywhere.',
       'page.hintOpen': 'Mirror is floating — drag its title bar to move it, × to close.',
+      'page.ios': 'iPhone',
+      'page.iosEmpty': 'No iPhone found. Connect over USB, unlock and trust this computer.',
+      'page.iosHint': 'iPhone mirroring uses an external sidecar (pymobiledevice3 + PyAV). iOS 27+ is required.',
+      'page.iosMissing': 'iOS sidecar is not installed',
+      'page.iosOpen': 'iPhone window',
       'page.unavailable': 'The sidebar panel could not mount in this DSH build.',
     }
 
@@ -164,6 +169,11 @@ window.__ModuleLoader__.load({
       'page.agentChip': 'agent 操作中',
       'page.hint': '镜像可以浮在 DSH 里，也可以开成独立窗口拖到任意位置。',
       'page.hintOpen': '镜像正在浮窗里——拖标题栏可以挪位置，× 关闭。',
+      'page.ios': 'iPhone',
+      'page.iosEmpty': '没有找到 iPhone。用 USB 连接、解锁并信任本机后重试。',
+      'page.iosHint': 'iPhone 投屏依赖外部 sidecar（pymobiledevice3 + PyAV），需要 iOS 27 及以上。',
+      'page.iosMissing': '未安装 iOS 投屏 sidecar',
+      'page.iosOpen': 'iPhone 窗口',
       'page.unavailable': '这个 DSH 版本的侧栏面板挂载失败。',
     }
 
@@ -366,6 +376,23 @@ window.__ModuleLoader__.load({
       const insecure = typeof window !== 'undefined' && window.location?.protocol === 'https:'
       const hasVideoDecoder = typeof window !== 'undefined' && typeof window.VideoDecoder === 'function'
 
+      const loadIosDevices = useCallback(async () => {
+        if (insecure) return
+        try {
+          const response = await fetch(api(base, '/ios/devices'))
+          const body = await response.json().catch(() => null)
+          if (!response.ok || body?.ok === false) {
+            setIosDevices([])
+            setIosBridge(body?.bridge ?? { configured: false, error: body?.message ?? `HTTP ${response.status}` })
+            return
+          }
+          setIosDevices(Array.isArray(body.devices) ? body.devices : [])
+          setIosBridge(body.bridge ?? null)
+        } catch {
+          setIosDevices([])
+        }
+      }, [base, insecure])
+
       const loadDevices = useCallback(async () => {
         if (insecure) return
         try {
@@ -388,9 +415,14 @@ window.__ModuleLoader__.load({
 
       useEffect(() => {
         void loadDevices()
+        void loadIosDevices()
         const timer = setInterval(() => void loadDevices(), 5000)
-        return () => clearInterval(timer)
-      }, [loadDevices])
+        const iosTimer = setInterval(() => void loadIosDevices(), 10_000)
+        return () => {
+          clearInterval(timer)
+          clearInterval(iosTimer)
+        }
+      }, [loadDevices, loadIosDevices])
 
       /** 输入归属：Host 侧是权威（agent 拿租约会写到那），面板只反映 + 抢回。 */
       const loadControl = useCallback(async () => {
@@ -911,12 +943,35 @@ window.__ModuleLoader__.load({
       const [problem, setProblem] = useState(null)
       const [refreshing, setRefreshing] = useState(false)
       const [hovered, setHovered] = useState('')
+      const [iosDevices, setIosDevices] = useState([])
+      const [iosBridge, setIosBridge] = useState(null)
+      const [iosError, setIosError] = useState('')
 
       const base = `http://127.0.0.1:${DEFAULT_PORT}`
       const insecure = typeof window !== 'undefined' && window.location?.protocol === 'https:'
       const devices = shared.devices
       const serial = shared.serial
       const mirrorOpen = shared.mirrorOpen
+
+      const loadIosDevices = useCallback(async () => {
+        if (insecure) return
+        try {
+          const response = await fetch(api(base, '/ios/devices'))
+          const body = await response.json().catch(() => null)
+          if (!response.ok || body?.ok === false) {
+            setIosDevices([])
+            setIosBridge(body?.bridge ?? { configured: false, error: body?.message ?? `HTTP ${response.status}` })
+            setIosError(body?.hint || body?.message || `读取 iPhone 失败（HTTP ${response.status}）`)
+            return
+          }
+          setIosDevices(Array.isArray(body.devices) ? body.devices : [])
+          setIosBridge(body.bridge ?? null)
+          setIosError(body.error ? (body.hint || body.error) : '')
+        } catch {
+          setIosDevices([])
+          setIosError('读取 iPhone 失败：无法连接本机桥接。')
+        }
+      }, [base, insecure])
 
       const loadDevices = useCallback(async () => {
         if (insecure) return
@@ -943,9 +998,14 @@ window.__ModuleLoader__.load({
 
       useEffect(() => {
         void loadDevices()
+        void loadIosDevices()
         const timer = setInterval(() => void loadDevices(), 5000)
-        return () => clearInterval(timer)
-      }, [loadDevices])
+        const iosTimer = setInterval(() => void loadIosDevices(), 10_000)
+        return () => {
+          clearInterval(timer)
+          clearInterval(iosTimer)
+        }
+      }, [loadDevices, loadIosDevices])
 
       /** 每台的输入归属：谁在操作、有没有被真人上锁。 */
       const loadLeases = useCallback(async () => {
@@ -985,10 +1045,10 @@ window.__ModuleLoader__.load({
        * 边看手机边聊，这才是打开镜像的本来用途。
        */
       /** 让宿主开一个原生窗口：能拖到 DSH 之外，也不经过浏览器。 */
-      const openStandalone = useCallback(async (target) => {
+      const openStandalone = useCallback(async (target, platform = 'android') => {
         if (typeof target !== 'string' || target === '') return
         try {
-          const result = await requestNativeWindow(base, target)
+          const result = await requestNativeWindow(base, target, platform)
           setProblem(result?.fallback === 'edge' ? t('page.webview2Missing') : null)
         } catch {
           setProblem(t('page.windowFailed'))
@@ -1205,7 +1265,108 @@ window.__ModuleLoader__.load({
         )
       }
 
-      const onlineCount = devices.filter((item) => item.state === 'device').length
+      const iosCard = (item) =>
+        h(
+          'div',
+          {
+            key: 'ios-' + item.serial,
+            style: {
+              display: 'flex', alignItems: 'center', gap: 12,
+              padding: '12px 14px', borderRadius: 12,
+              border: '1px solid var(--dsw-alias-border-l2, rgba(127,127,127,0.24))',
+              background: 'var(--dsw-alias-bg-layer-1, transparent)',
+            },
+          },
+          h(
+            'span',
+            {
+              style: {
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                width: 32, height: 32, flex: '0 0 auto', borderRadius: 9,
+                background: 'var(--dsw-alias-bg-layer-2, rgba(127,127,127,0.1))',
+              },
+            },
+            h(PhoneMirrorIcon, { size: 18 }),
+          ),
+          h(
+            'div',
+            { style: { flex: '1 1 auto', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 5 } },
+            h(
+              'div',
+              { style: { display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 } },
+              h(
+                'span',
+                { style: { fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
+                item.model || 'iPhone',
+              ),
+              chip('iOS', 'accent'),
+              item.productVersion ? chip('iOS ' + item.productVersion) : null,
+            ),
+            h(
+              'div',
+              { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
+              h(
+                'span',
+                {
+                  style: {
+                    fontFamily: 'var(--dsw-font-mono, ui-monospace, SFMono-Regular, monospace)',
+                    fontSize: 11, color: 'var(--dsw-alias-label-tertiary, currentColor)',
+                  },
+                },
+                item.serial,
+              ),
+              chip(item.connection === 'wifi' ? 'Wi-Fi' : 'USB'),
+            ),
+          ),
+          h(
+            'div',
+            { style: { display: 'flex', alignItems: 'center', gap: 6, flex: '0 0 auto' } },
+            button(t('page.iosOpen'), () => void openStandalone(item.serial, 'ios'), { primary: true }),
+          ),
+        )
+
+      const iosSection = h(
+        'div',
+        { style: { display: 'flex', flexDirection: 'column', gap: 8 } },
+        h(
+          'div',
+          { style: { display: 'flex', alignItems: 'center', gap: 8, padding: '2px 2px' } },
+          h('span', { style: { fontSize: 12, fontWeight: 600 } }, t('page.ios')),
+          iosBridge?.configured === false
+            ? h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-state-warn-label, #b8860b)' } }, t('page.iosMissing'))
+            : null,
+        ),
+        iosBridge?.configured === false
+          ? h(
+              'div',
+              { style: { fontSize: 11, lineHeight: 1.6, color: 'var(--dsw-alias-label-tertiary, currentColor)' } },
+              iosBridge.hint || t('page.iosHint'),
+            )
+          : null,
+        iosError
+          ? h(
+              'div',
+              { style: { fontSize: 11, lineHeight: 1.6, color: 'var(--dsw-alias-state-warn-label, #b8860b)' } },
+              iosError,
+            )
+          : null,
+        iosDevices.length === 0
+          ? h(
+              'div',
+              {
+                style: {
+                  padding: '14px 16px', borderRadius: 12,
+                  border: '1px dashed var(--dsw-alias-border-l2, rgba(127,127,127,0.28))',
+                  fontSize: 12, lineHeight: 1.6,
+                  color: 'var(--dsw-alias-label-secondary, currentColor)',
+                },
+              },
+              t('page.iosEmpty'),
+            )
+          : iosDevices.map(iosCard),
+      )
+
+      const onlineCount = devices.filter((item) => item.state === 'device').length + iosDevices.length
 
       return h(
         'div',
@@ -1242,6 +1403,8 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { style: { display: 'flex', flexDirection: 'column', gap: 10, overflow: 'auto', minHeight: 0 } },
+          iosSection,
+          h('div', { style: { fontSize: 12, fontWeight: 600, padding: '2px 2px 0' } }, 'Android'),
           devices.length === 0
             ? h(
                 'div',

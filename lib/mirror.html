@@ -1220,7 +1220,7 @@
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           kind: 'mirror-debug',
-          clientVersion: '0.8.0',
+          clientVersion: '0.9.0',
           serial,
           mode,
           href: location.href,
@@ -1273,7 +1273,7 @@
       fetch(base + '/client-log', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ kind: 'worker-spike', clientVersion: '0.8.0', href: location.href, serial, ua: navigator.userAgent, main, worker: payload }),
+        body: JSON.stringify({ kind: 'worker-spike', clientVersion: '0.9.0', href: location.href, serial, ua: navigator.userAgent, main, worker: payload }),
       }).catch(() => {})
       worker.terminate()
     }

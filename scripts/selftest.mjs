@@ -65,6 +65,13 @@ const client = await readFile(join(root, 'client.js'), 'utf8')
 check(client.includes(`id: '${pkg.name}'`), 'client.js module id matches package name')
 check(client.includes(`CLIENT_VERSION = '${pkg.version}'`), 'client.js CLIENT_VERSION matches package version')
 
+const iosPage = await readFile(join(root, 'lib', 'ios.html'), 'utf8').catch(() => '')
+const iosModule = await readFile(join(root, 'lib', 'ios.js'), 'utf8').catch(() => '')
+check(iosPage.includes('/ios/stream') && iosPage.includes('VideoDecoder'), 'lib/ios.html ships the HEVC viewer')
+check(iosModule.includes('queryUsbmuxDevices') && iosModule.includes('IOS_BRIDGE_MISSING'), 'lib/ios.js ships the sidecar manager')
+check(client.includes("'page.iosOpen'") && client.includes("'ios'"), 'client.js has the iPhone entry')
+check(await exists(join(root, 'docs', 'IOS.md')), 'docs/IOS.md exists')
+
 const index = await readFile(join(root, 'index.js'), 'utf8')
 check(index.includes(`'${pkg.name}'`), 'index.js references the package name')
 check(index.includes("'vendor', 'scrcpy-server-1.25.jar'"), 'index.js resolves the bundled scrcpy jar')

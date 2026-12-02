@@ -1,13 +1,13 @@
 # dsh-mobile-mirror
 
-A [DeepSeek Harness](https://github.com/deepseek-ai) plugin that puts an **Android phone inside the agent loop** — and on your screen.
+A [DeepSeek Harness](https://github.com/deepseek-ai) plugin that puts an **Android phone or iPhone inside the agent loop** — and on your screen.
 
 - **Human**: an in-DSH floating panel, or a native window (macOS / Windows) you can drag anywhere on the desktop. Click or drag the picture to drive the phone.
 - **Agent**: 17 tools to read the UI tree, tap by visible text, wait for conditions, type and swipe — guarded by an ownership lease so the agent never fights you for the phone.
 
 ![a real frame pulled from the video stream](docs/media/frame.png)
 
-> Status: `0.8.0`, Android only, verified on Android 11 (SDK 30). Host side needs `adb` (Android platform-tools). Nothing here needs root. The native window supports macOS and Windows; Linux currently uses the `/mirror` page in a browser (the page itself is platform-neutral).
+> Status: `0.9.0`. Android is verified on Android 11 (SDK 30); iPhone support is experimental and needs iOS 27+, an external sidecar, and a real-device test. Host side needs `adb` for Android. Nothing here needs root. The native window supports macOS and Windows; Linux currently uses the `/mirror` page in a browser (the page itself is platform-neutral).
 
 ## 它解决什么
 
@@ -54,10 +54,16 @@ ARM64 目前走 AnyCPU + arm64 loader，尚未在 Windows on ARM 实机验证。
    | `port` | `7799` | 面板取帧用的本地端口，改这里要同步改 `client.js` 的 `DEFAULT_PORT` |
    | `frameIntervalMs` | `200` | 相邻两帧的最小间隔 |
    | `defaultSerial` | `''` | 工具不传 `serial` 时用的设备 |
+   | `iosBridge` | `''` | 外部 iOS sidecar 路径；留空用 `~/.dsh/phone-mirror/ios-bridge/ios_bridge.py` |
+   | `iosPython` | `''` | 跑 sidecar 的 Python；留空用 `python3` |
 
 ## 设备兼容
 
-各品牌需要打开的开发者选项、无线调试步骤和排查顺序见 [docs/DEVICES.md](docs/DEVICES.md)。
+Android 各品牌需要打开的开发者选项、无线调试步骤和排查顺序见 [docs/DEVICES.md](docs/DEVICES.md)。
+
+iPhone 需要 iOS 27+、开发者模式、信任本机，以及单独安装的 `pymobiledevice3` sidecar；
+安装步骤、能力边界和故障排查见 [docs/IOS.md](docs/IOS.md)。iPhone 支持目前是实验性的，
+当前测试机为 iOS 18.2，低于 iOS 27，只验证了错误提示；真实出画/触控仍需 iOS 27+ 真机。
 
 ## 界面
 
@@ -144,7 +150,8 @@ agent: phone_disarm()                                        → 主动交还
 - `FLAG_SECURE` 页面（银行、部分 IM）截图是全黑，无 root 无法绕过；`phone_screenshot` 会明确报 `SCREENSHOT_INVALID`。
 - `input text` 不支持中文，`phone_type` 遇到非 ASCII 直接报错而不是静默丢字。
 - 页面若是 https，浏览器会拦本地 http 帧流；此时面板提示改用 `ctx.connection` 通道（`docs/DETAIL.md` 有迁移路径）。
-- 只支持 Android。iOS 需要 WebDriverAgent 或 pymobiledevice3，完全是另一条路。
+- Android 是主路径，已实测；iPhone 走外部 `pymobiledevice3` sidecar，实验性支持，要求 iOS 27+，
+  且必须在真机上验证 HEVC/触控/原生窗口。
 - scrcpy server（`vendor/scrcpy-server-1.25.jar`）以 shell 身份 `app_process` 启动，**启动后会自删 jar**，所以每次开流前都会比对 md5 重新 push；`max_size` 按画质预设（默认 720）对长边等比缩放（1080×2400 → 328×720）。
 ## 许可
 

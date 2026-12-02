@@ -175,4 +175,6 @@ DSH 页面如果是 `https://`，浏览器会拦掉 `http://127.0.0.1` 的图片
    `adb shell input keyevent 0` 探测 shell 注入权限；被拒绝时缓存 2 秒，`GET /input/status`
    返回 `blocked:true`，`space:"video"` 的输入请求返回 412 `INPUT_FORBIDDEN`，`/mirror`
    顶部显示开启「USB 调试（安全设置）」的提示。允许的结果缓存 5 分钟。
-6. **iOS**：另一条路（WebDriverAgent 需要开发者签名，7 天重签；`pymobiledevice3` 在 iOS 17+ 需要 Developer Mode + `tunneld`），成本约 Android 的 5–10 倍。
+6. **iOS**（0.9.0 已实现外部 sidecar 路径）：宿主只做代理；CoreDevice/DisplayService 由用户单独安装的
+   `pymobiledevice3` + `PyAV` sidecar 提供（GPL，不随 MIT 包分发），要求 iOS 27+。`/ios` 页面用
+   WebCodecs 解 HEVC，触控走 sidecar 的 HID 接口；没有内置音频/键盘/无线。
