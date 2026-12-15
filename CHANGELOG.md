@@ -3,6 +3,15 @@
 All notable changes to this project. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning is [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+## [0.9.1] — 2026-12-15
+
+### Fixed
+- iOS 投屏 sidecar 启动失败后，`/ios/status` 会一直停在 `starting` 且 `error` 为空；
+  现在所有启动失败（包括 75 秒启动超时）统一走 `fail()` 路径，状态置为 `failed`
+  并记录原始 sidecar 报错。修复前，超时路径直接调用 `reject`，绕过了 `fail()`。
+
 ## [0.9.0] — 2026-12-02
 
 ### Added
