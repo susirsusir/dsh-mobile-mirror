@@ -5,6 +5,28 @@ versioning is [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.0] — 2026-12-22
+
+### Fixed
+- DSH 桌面 App 内浮窗（`dsh-app://app`）开镜像后一直黑屏且没有提示：页面到
+  `127.0.0.1:7799` 的 fetch 被浏览器标成 `Sec-Fetch-Site: cross-site`，撞上 0.7.1
+  的防盗图拦截而返回 403。现在「cross-site + `mode=cors` + 白名单 Origin」放行，
+  无 Origin 的 `no-cors` 加载和外部 Origin 仍然返回 403。
+- 拉流失败不再静默：浮窗状态栏显示「画面拉流失败：HTTP xxx」，错误单独存在
+  `streamError`，不会被 5 秒一次的设备轮询清掉。
+- `/client-graph` 诊断端点此前用错 `ctx.inject` 回调参数，一直报
+  `cannot get property "composed" without inject`，现在能正常返回插件清单。
+
+### Added
+- 浏览器 Web GUI 支持：Host 半在 `webServer` 上注册同源前缀路由 `/phone-mirror`，
+  把请求（含 `/stream` 长连接）流式转给本机 bridge，绕开 Web GUI 的
+  `connect-src 'self'` CSP；Client 半新增 `resolveBridgeBase()`，Web GUI 走相对路径，
+  独立窗口用页面自身 origin，`dsh-app://` 仍直连 127.0.0.1。
+- 桥接的来源白名单接受宿主 `webServer.getOrigin()` 报告的实际 Web GUI origin，
+  端口变化自动跟随。
+- `scripts/start-web.sh`：用 `dsh --profile web` 起浏览器实例并打印带 token 的登录
+  链接，同时把本插件链接进 web profile（Desktop 窗口按设计隐藏「设置 → 远程连接」）。
+
 ## [0.9.1] — 2026-12-15
 
 ### Fixed
