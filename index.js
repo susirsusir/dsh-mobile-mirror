@@ -10,6 +10,7 @@
  */
 
 import { mkdir, writeFile } from 'node:fs/promises'
+import { request as httpRequest } from 'node:http'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -40,6 +41,50 @@ export const inject = ['tools']
 
 const DEFAULT_PORT = 7799
 const TREE_NODE_LIMIT = 200
+/** DSH Web GUI 的 CSP 是 `connect-src 'self'`，浏览器只能走这条同源前缀路由。 */
+const BRIDGE_PREFIX = '/phone-mirror'
+
+/**
+ * 把 DSH Web GUI 的同源请求转给本机 bridge。
+ *
+ * `/stream` 是长连接，必须边收边转；GET 的 `request` 事件在读完 header 后就会
+ * 触发 close，所以只能用 response 的 close 判断客户端是否真的断开。
+ */
+function proxyBridge(request, response, state) {
+  const port = Number(state.activePort ?? 0)
+  if (!Number.isFinite(port) || port <= 0) {
+    response.writeHead(503, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+    response.end(JSON.stringify({ ok: false, error: 'BRIDGE_DOWN', message: '镜像桥接还没起来。' }))
+    return
+  }
+  const url = new URL(request.url ?? '/', 'http://127.0.0.1')
+  const path = url.pathname.slice(BRIDGE_PREFIX.length) || '/'
+  const headers = { ...request.headers, host: `127.0.0.1:${port}` }
+  for (const name of ['connection', 'keep-alive', 'proxy-connection', 'te', 'trailer', 'upgrade']) delete headers[name]
+
+  const upstream = httpRequest(
+    { host: '127.0.0.1', port, method: request.method, path: `${path}${url.search}`, headers },
+    (incoming) => {
+      const outHeaders = { ...incoming.headers }
+      // 同源请求不需要 CORS 头，去掉免得和 Web GUI 自己的策略打架。
+      for (const name of ['access-control-allow-origin', 'access-control-allow-headers', 'access-control-allow-methods', 'connection', 'keep-alive']) {
+        delete outHeaders[name]
+      }
+      response.writeHead(incoming.statusCode ?? 502, outHeaders)
+      incoming.pipe(response)
+    },
+  )
+  upstream.on('error', (error) => {
+    if (response.headersSent) {
+      try { response.destroy() } catch { /* 已经断了 */ }
+      return
+    }
+    response.writeHead(502, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+    response.end(JSON.stringify({ ok: false, error: 'BRIDGE_ERROR', message: String(error?.message ?? error) }))
+  })
+  response.on('close', () => { try { upstream.destroy() } catch { /* 已经断了 */ } })
+  request.pipe(upstream)
+}
 
 const ANY_OBJECT = { type: 'object', additionalProperties: true }
 
@@ -121,8 +166,29 @@ export function apply(ctx, config) {
     defaultSerial: config?.defaultSerial ?? '',
     port: Number(config?.port ?? DEFAULT_PORT),
     frameIntervalMs: Number(config?.frameIntervalMs ?? 200),
+    /** 桥接真正 listen 的端口（port 被占用时会变），Web GUI 代理要用。 */
+    activePort: 0,
     clientGraph: async () => ({ available: false }),
-    probeClientServices: () => state.clientGraphProbe ?? null,
+    probeClientServices: () => ({ ...(state.clientGraphProbe ?? {}), bridgeProxy: state.bridgeProxy ?? 'n/a' }),
+    /**
+     * 浏览器直接打开 DSH Web GUI 时，页面来源是 Web 运行时自己的 origin
+     * （`http://127.0.0.1:<port>`），不在桥接的默认白名单里，所有请求会被 403。
+     * 这里向 webServer 询问当前 origin；服务还没挂上或没有 web 运行时，
+     * 返回空数组，行为与以前完全一致。
+     */
+    externalOrigins: () => {
+      try {
+        const origin = ctx.get('webServer')?.getOrigin?.()
+        if (typeof origin !== 'string' || origin === '') return []
+        const origins = [origin]
+        // 同一个服务可能被 127.0.0.1 或 localhost 打开，两种 Origin 都认。
+        if (origin.includes('://127.0.0.1')) origins.push(origin.replace('://127.0.0.1', '://localhost'))
+        else if (origin.includes('://localhost')) origins.push(origin.replace('://localhost', '://127.0.0.1'))
+        return origins
+      } catch {
+        return []
+      }
+    },
   }
 
   // 独立窗口：窗口进程由宿主 spawn，插件本身仍然只装一个。
@@ -167,11 +233,40 @@ export function apply(ctx, config) {
   } catch (error) {
     state.clientGraphProbe = { error: String(error?.message ?? error) }
   }
-  ctx.inject(['clientModules'], (clientModules) => {
+  ctx.inject(['clientModules'], (scoped) => {
+    const clientModules = scoped.clientModules
     state.clientGraph = async () => {
       const graph = summarizeClientGraph(clientModules)
       graph.bundle = await probeBundle(clientModules, graph.plugins[0] ?? null)
       return graph
+    }
+  })
+
+  // 浏览器直接打开 DSH Web GUI 时，页面的 CSP 是 `connect-src 'self'`，
+  // 根本不允许跨端口请求 127.0.0.1:7799。这里在 Host 的 web 载体上挂一条
+  // 同源前缀路由，把 /phone-mirror/* 原样转给本机 bridge；面板在 Web GUI 里
+  // 会自动改用这个相对路径。没有 web 载体（纯 CLI）时什么都不做。
+  ctx.inject(['webServer'], (scoped) => {
+    state.bridgeProxy = 'registering'
+    let dispose
+    try {
+      // Cordis 的 inject 回调拿到的是带了该服务的子 Context，不是服务本身。
+      dispose = scoped.webServer.register({
+        kind: 'prefix',
+        path: BRIDGE_PREFIX,
+        auth: 'required',
+        handler: (request, response) => proxyBridge(request, response, state),
+      })
+      state.bridgeProxy = 'registered'
+    } catch (error) {
+      state.bridgeProxy = `error: ${error?.message ?? error}`
+      ctx.logger?.warn?.(`[phone-mirror] web route unavailable (${error?.message ?? error})`)
+      return
+    }
+    ctx.logger?.info?.(`[phone-mirror] web route ${BRIDGE_PREFIX} -> 127.0.0.1:${state.port}`)
+    return () => {
+      state.bridgeProxy = 'disposed'
+      dispose()
     }
   })
 
@@ -187,6 +282,7 @@ export function apply(ctx, config) {
         state.adb = adb
         const started = await startPanelServer(state)
         handle = started
+        state.activePort = started.port
         if (disposed) {
           void started.close()
           return

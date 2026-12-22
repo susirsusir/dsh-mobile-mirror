@@ -7,6 +7,27 @@ window.__ModuleLoader__.load({
 
     /** 与 Host 半的端口默认值保持一致（见 cordis.patch.yml 的 config.port）。 */
     const DEFAULT_PORT = 7799
+    /** DSH Web GUI 上的同源代理前缀（Host 半用 webServer.register 挂的）。 */
+    const BRIDGE_PREFIX = '/phone-mirror'
+
+    /**
+     * 面板该把请求打到哪：
+     * - 独立窗口 / 浏览器直接打开 /mirror：页面本身就在 bridge 上，用自身 origin；
+     * - DSH Web GUI：页面 CSP 是 `connect-src 'self'`，跨端口会被浏览器直接拒绝，
+     *   只能用同源代理 /phone-mirror；
+     * - dsh-app:// 桌面壳：页面不是 http(s)，只能直连 127.0.0.1。
+     */
+    function resolveBridgeBase() {
+      if (typeof window === 'undefined') return `http://127.0.0.1:${DEFAULT_PORT}`
+      const location = window.location
+      const protocol = String(location?.protocol ?? '')
+      if (protocol !== 'http:' && protocol !== 'https:') return `http://127.0.0.1:${DEFAULT_PORT}`
+      const port = String(location?.port ?? '')
+      if ((location?.hostname === '127.0.0.1' || location?.hostname === 'localhost') && port === String(DEFAULT_PORT)) {
+        return location.origin
+      }
+      return `${location.origin}${BRIDGE_PREFIX}`
+    }
     /** 视频流中断后的重连间隔。 */
     const RECONNECT_MS = 1000
     /** PNG 兜底模式的取帧间隔。 */
@@ -40,7 +61,7 @@ window.__ModuleLoader__.load({
     }
 
     const NS = 'phone-mirror'
-    const CLIENT_VERSION = '0.9.1'
+    const CLIENT_VERSION = '0.10.0'
     /** 侧栏面板 id：`main` 槽用 key、`sidebar.panellist` 槽用 id，两者同值才能联动。 */
     const PANEL_ID = 'phone-mirror'
 
@@ -57,6 +78,7 @@ window.__ModuleLoader__.load({
       'panel.clickToTap': 'Click the screen to tap',
       'panel.insecure': 'This page is https, so the browser blocks local http frames. See docs/DETAIL.md.',
       'panel.bridgeDown': 'Local bridge unavailable on port {port}',
+      'panel.streamFailed': 'Cannot open the video stream: {reason}',
       'panel.video': 'H.264',
       'panel.png': 'PNG fallback',
       'panel.decoder': 'This browser has no WebCodecs, using PNG fallback',
@@ -130,6 +152,7 @@ window.__ModuleLoader__.load({
       'panel.clickToTap': '点击画面即点按手机',
       'panel.insecure': '当前页面是 https，浏览器会拦截本地 http 帧流，详见 docs/DETAIL.md。',
       'panel.bridgeDown': '本地桥接未就绪（端口 {port}）',
+      'panel.streamFailed': '画面拉流失败：{reason}',
       'panel.video': 'H.264',
       'panel.png': 'PNG 兜底',
       'panel.decoder': '此浏览器没有 WebCodecs，已退回 PNG 兜底',
@@ -358,6 +381,8 @@ window.__ModuleLoader__.load({
       const [mode, setMode] = useState('idle')
       const [fps, setFps] = useState(0)
       const [problem, setProblem] = useState(null)
+      /** 拉流失败单独存一份：loadDevices 每 5 秒会清 problem，流错误得留下来。 */
+      const [streamError, setStreamError] = useState(null)
       const [owner, setOwner] = useState('human')
       const [leaseMs, setLeaseMs] = useState(0)
       const [leaseNote, setLeaseNote] = useState(null)
@@ -372,8 +397,9 @@ window.__ModuleLoader__.load({
       const dragRef = useRef(null)
       const abortRef = useRef(null)
 
-      const base = `http://127.0.0.1:${DEFAULT_PORT}`
-      const insecure = typeof window !== 'undefined' && window.location?.protocol === 'https:'
+      const base = resolveBridgeBase()
+      // Web GUI 里走的是同源代理（https 也安全）；只有 https 页面直连本地 http 才真被拦。
+      const insecure = typeof window !== 'undefined' && window.location?.protocol === 'https:' && base.startsWith('http://')
       const hasVideoDecoder = typeof window !== 'undefined' && typeof window.VideoDecoder === 'function'
 
       const loadIosDevices = useCallback(async () => {
@@ -479,13 +505,18 @@ window.__ModuleLoader__.load({
               await pumpVideo({
                 url: api(base, `/stream?serial=${encodeURIComponent(serial)}`),
                 canvas: canvasRef.current,
-                onFps: (value) => setFps(value),
+                onFps: (value) => {
+                  setFps(value)
+                  if (value > 0) setStreamError(null)
+                },
                 onError: () => setProblem(t('panel.bridgeDown', { port: DEFAULT_PORT })),
                 signal: controller.signal,
               })
             } catch (error) {
               if (controller.signal.aborted) return
               setFps(0)
+              // 以前这里只重置 fps，403/断流全被吞掉，浮窗就是一块没有提示的黑屏。
+              setStreamError(t('panel.streamFailed', { reason: String(error?.message ?? error) }))
             }
             if (!alive) return
             await new Promise((resolve) => setTimeout(resolve, RECONNECT_MS))
@@ -497,6 +528,7 @@ window.__ModuleLoader__.load({
           controller.abort()
           abortRef.current = null
           setFps(0)
+          setStreamError(null)
         }
       }, [base, hasVideoDecoder, insecure, open, serial, t])
 
@@ -876,13 +908,15 @@ window.__ModuleLoader__.load({
       const status =
         problem !== null
           ? problem
-          : serial === ''
-            ? t('panel.noDevice')
-            : mode === 'video' && fps > 0
-              ? `${serial} · ${t('panel.video')} ${fps}fps · ${t('panel.clickToTap')}`
-              : mode === 'png'
-                ? `${serial} · ${t('panel.png')} · ${t('panel.decoder')}`
-                : `${serial} · ${t('panel.connecting')}`
+          : streamError !== null
+            ? streamError
+            : serial === ''
+              ? t('panel.noDevice')
+              : mode === 'video' && fps > 0
+                ? `${serial} · ${t('panel.video')} ${fps}fps · ${t('panel.clickToTap')}`
+                : mode === 'png'
+                  ? `${serial} · ${t('panel.png')} · ${t('panel.decoder')}`
+                  : `${serial} · ${t('panel.connecting')}`
 
       return h(
         'div',
@@ -947,8 +981,8 @@ window.__ModuleLoader__.load({
       const [iosBridge, setIosBridge] = useState(null)
       const [iosError, setIosError] = useState('')
 
-      const base = `http://127.0.0.1:${DEFAULT_PORT}`
-      const insecure = typeof window !== 'undefined' && window.location?.protocol === 'https:'
+      const base = resolveBridgeBase()
+      const insecure = typeof window !== 'undefined' && window.location?.protocol === 'https:' && base.startsWith('http://')
       const devices = shared.devices
       const serial = shared.serial
       const mirrorOpen = shared.mirrorOpen
@@ -1466,7 +1500,7 @@ window.__ModuleLoader__.load({
         if (typeof window !== 'undefined') report.href = String(window.location?.href ?? '')
         const beacon = () => {
           try {
-            void fetch(`http://127.0.0.1:${DEFAULT_PORT}/client-log`, {
+            void fetch(`${resolveBridgeBase()}/client-log`, {
               method: 'POST',
               headers: { 'content-type': 'application/json' },
               body: JSON.stringify(report),
